@@ -11,7 +11,9 @@ See `ARCHITECTURE_OVERVIEW.md` for the full codebase overview, database schema, 
    npm install
    ```
 2. Copy `.env.example` to `.env` and fill in your Supabase credentials (`VITE_SUPABASE_URL`, `VITE_SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_URL`, `SUPABASE_PUBLISHABLE_KEY`, `SUPABASE_SERVICE_ROLE_KEY`).
-3. Apply the SQL migrations in `supabase/migrations/` in chronological order to your Supabase project (see `supabase/migrations/20261226000000_standalone_fixes.sql` for storage buckets, contact messages, review triggers, and AMC lifecycle fixes).
+3. Set up the database in **one step**:
+   - **Supabase SQL Editor (recommended for a fresh project):** copy and paste `supabase/bootstrap_full_database.sql` into the SQL Editor and run it once. It creates the `private` schema, enums, all 27 tables, deferred foreign keys, indexes, RLS policies, column-level grants, storage buckets (`repair-images`, `technician-docs`, `gst-bills`), triggers, and the 15 default repair categories.
+   - **Supabase CLI:** run `supabase db push` (or `supabase db reset`), which applies the matching single baseline migration at `supabase/migrations/20261226000000_baseline.sql`.
 4. In Supabase **Authentication → URL Configuration**, add `http://localhost:3000` (and your production URL) to **Redirect URLs**. Enable **Google** under **Authentication → Providers** if you want Google sign-in.
 5. Start the dev server:
    ```sh
