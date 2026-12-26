@@ -77,7 +77,9 @@ export function RequestChat({
                     m.sender_role === "customer" ? "bg-muted" : "bg-primary/10"
                   }`}
                 >
-                  <p className="text-xs font-medium capitalize text-muted-foreground">{m.sender_role}</p>
+                  <p className="text-xs font-medium text-muted-foreground">
+                    {m.sender_label || (m.sender_role === "customer" ? "Customer" : "Technician")}
+                  </p>
                   <p className="mt-0.5 whitespace-pre-wrap">{m.body}</p>
                   <p className="mt-1 text-[11px] text-muted-foreground">
                     {new Date(m.created_at).toLocaleString()}

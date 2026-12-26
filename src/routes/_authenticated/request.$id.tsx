@@ -1,5 +1,5 @@
 import { createFileRoute, Link, useParams } from "@tanstack/react-router";
-import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
+import { queryOptions, useQuery, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { motion } from "framer-motion";
@@ -8,13 +8,16 @@ import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
+import { Textarea } from "@/components/ui/textarea";
 import { RequestChat } from "@/components/RequestChat";
 import { getRepairRequest } from "@/lib/repairs.functions";
 import {
   getInvoiceForRequest,
   getRequestInterests,
+  getReviewForRequest,
   postRequestMessage,
   selectTechnician,
+  submitReview,
   updateInvoiceStatus,
 } from "@/lib/marketplace.functions";
 
@@ -59,12 +62,25 @@ function RequestDetailPage() {
   const doSelect = useServerFn(selectTechnician);
   const doPost = useServerFn(postRequestMessage);
   const doInvoice = useServerFn(updateInvoiceStatus);
+  const doReview = useServerFn(submitReview);
   const [busy, setBusy] = useState<string | null>(null);
+  const [rating, setRating] = useState<number>(5);
+  const [comment, setComment] = useState("");
+
+  const accepted = (interests ?? []).find((i: any) => i.status !== "rejected" && i.status !== "interested");
+  const canReview = accepted?.status === "completed" || invoice?.status === "paid";
+
+  const { data: review, isLoading: reviewLoading } = useQuery({
+    queryKey: ["request-review", id],
+    queryFn: () => getReviewForRequest({ data: { requestId: id } }),
+    enabled: Boolean(canReview),
+  });
 
   const refresh = () => {
     queryClient.invalidateQueries({ queryKey: ["repair-request", id] });
     queryClient.invalidateQueries({ queryKey: ["request-interests", id] });
     queryClient.invalidateQueries({ queryKey: ["request-invoice", id] });
+    queryClient.invalidateQueries({ queryKey: ["request-review", id] });
   };
 
   const handleSelect = async (assignmentId: string) => {
@@ -94,7 +110,27 @@ function RequestDetailPage() {
     }
   };
 
-  const accepted = (interests ?? []).find((i: any) => i.status !== "rejected" && i.status !== "interested");
+  const handleSubmitReview = async () => {
+    setBusy("review");
+    try {
+      await doReview({
+        data: {
+          requestId: id,
+          rating,
+          comment: comment.trim() || undefined,
+        },
+      });
+      toast.success("Thank you for rating your technician");
+      setComment("");
+      queryClient.invalidateQueries({ queryKey: ["request-review", id] });
+      queryClient.invalidateQueries({ queryKey: ["request-interests", id] });
+      queryClient.invalidateQueries({ queryKey: ["role"] });
+    } catch (err: any) {
+      toast.error(err.message || "Failed to submit review");
+    } finally {
+      setBusy(null);
+    }
+  };
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
@@ -190,6 +226,67 @@ function RequestDetailPage() {
             </Card>
           )}
 
+          {/* Review */}
+          {canReview && !reviewLoading && (
+            <Card className="mt-8">
+              <CardHeader>
+                <CardTitle>{review ? "Your review" : "Rate your technician"}</CardTitle>
+              </CardHeader>
+              <CardContent className="space-y-4">
+                {review ? (
+                  <>
+                    <div className="flex items-center gap-1" aria-label={`Rated ${review.rating} out of 5`}>
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <Star
+                          key={star}
+                          className={`h-5 w-5 ${
+                            star <= review.rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"
+                          }`}
+                        />
+                      ))}
+                      <span className="ml-2 text-sm font-medium">{review.rating}/5</span>
+                    </div>
+                    {review.comment ? (
+                      <p className="whitespace-pre-wrap text-sm text-muted-foreground">{review.comment}</p>
+                    ) : null}
+                  </>
+                ) : (
+                  <>
+                    <div className="flex items-center gap-1">
+                      {[1, 2, 3, 4, 5].map((star) => (
+                        <button
+                          key={star}
+                          type="button"
+                          onClick={() => setRating(star)}
+                          className="rounded p-1 transition-transform hover:scale-110 focus:outline-none focus:ring-2 focus:ring-ring"
+                          aria-label={`Rate ${star} star${star === 1 ? "" : "s"}`}
+                        >
+                          <Star
+                            className={`h-6 w-6 ${
+                              star <= rating ? "fill-amber-400 text-amber-400" : "text-muted-foreground/40"
+                            }`}
+                          />
+                        </button>
+                      ))}
+                      <span className="ml-2 text-sm text-muted-foreground">{rating}/5</span>
+                    </div>
+                    <Textarea
+                      rows={3}
+                      placeholder="Share how the repair went (optional)…"
+                      value={comment}
+                      onChange={(e) => setComment(e.target.value)}
+                      maxLength={1000}
+                    />
+                    <Button disabled={busy === "review"} onClick={handleSubmitReview}>
+                      {busy === "review" ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      Submit review
+                    </Button>
+                  </>
+                )}
+              </CardContent>
+            </Card>
+          )}
+
           {/* Interested technicians */}
           <div className="mt-8">
             <h2 className="mb-4 text-xl font-semibold">
@@ -226,6 +323,9 @@ function RequestDetailPage() {
                                 <p className="mt-1 flex items-center gap-3 text-sm text-muted-foreground">
                                   <span className="flex items-center gap-1">
                                     <Star className="h-3 w-3" /> {interest.technicians?.avg_rating ?? 0}
+                                    {interest.technicians?.total_reviews
+                                      ? ` (${interest.technicians.total_reviews})`
+                                      : ""}
                                   </span>
                                   {accepted?.id === interest.id && interest.technicians?.profiles?.phone && (
                                     <span className="flex items-center gap-1">

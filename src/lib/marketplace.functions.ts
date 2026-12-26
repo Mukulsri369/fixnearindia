@@ -199,7 +199,37 @@ export const getRequestMessages = createServerFn({ method: "GET" })
       .order("created_at", { ascending: true });
 
     if (error) throw new Error(`Failed to load messages: ${error.message}`);
-    return messages ?? [];
+
+    const rows = messages ?? [];
+    const techIds = Array.from(
+      new Set(rows.map((m) => m.technician_id).filter(Boolean) as string[]),
+    );
+
+    const techLabels = new Map<string, string>();
+    if (techIds.length > 0) {
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+      const { data: techs } = await (supabaseAdmin.from("technicians") as any)
+        .select("id, display_name, business_name, profiles(full_name)")
+        .in("id", techIds);
+
+      for (const tech of (techs ?? []) as any[]) {
+        const profile = Array.isArray(tech.profiles) ? tech.profiles[0] : tech.profiles;
+        const label =
+          (tech.display_name as string)?.trim() ||
+          (profile?.full_name as string)?.trim() ||
+          (tech.business_name as string)?.trim() ||
+          "Technician";
+        techLabels.set(tech.id as string, label);
+      }
+    }
+
+    return rows.map((m) => ({
+      ...m,
+      sender_label:
+        m.sender_role === "customer"
+          ? "Customer"
+          : (m.technician_id ? techLabels.get(m.technician_id) : null) || "Technician",
+    }));
   });
 
 export const postRequestMessage = createServerFn({ method: "POST" })
@@ -459,6 +489,103 @@ export const updateInvoiceStatus = createServerFn({ method: "POST" })
     }
 
     return { ok: true };
+  });
+
+/* ------------------------------------------------------------------ */
+/* Reviews                                                             */
+/* ------------------------------------------------------------------ */
+
+export const getReviewForRequest = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: assignment } = await context.supabase
+      .from("request_assignments")
+      .select("id")
+      .eq("repair_request_id", data.requestId)
+      .eq("status", "completed")
+      .maybeSingle();
+
+    if (!assignment) return null;
+
+    const { data: review, error } = await context.supabase
+      .from("reviews")
+      .select("id, assignment_id, rating, comment, created_at")
+      .eq("assignment_id", assignment.id)
+      .eq("reviewer_id", context.userId)
+      .maybeSingle();
+
+    if (error) throw new Error(`Failed to load review: ${error.message}`);
+    return review;
+  });
+
+export const submitReview = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        requestId: z.string().uuid(),
+        rating: z.number().int().min(1).max(5),
+        comment: z.string().trim().max(1000).optional(),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { data: request } = await context.supabase
+      .from("repair_requests")
+      .select("id, customer_id")
+      .eq("id", data.requestId)
+      .maybeSingle();
+
+    if (!request) throw new Error("Repair request not found");
+    if (request.customer_id !== context.userId) {
+      throw new Error("Only the customer can review this repair");
+    }
+
+    const { data: assignment, error: assignmentError } = await context.supabase
+      .from("request_assignments")
+      .select("id, status, technicians(profiles(user_id))")
+      .eq("repair_request_id", data.requestId)
+      .eq("status", "completed")
+      .maybeSingle();
+
+    if (assignmentError || !assignment) {
+      throw new Error("You can only review a completed repair");
+    }
+
+    const tech: any = Array.isArray((assignment as any).technicians)
+      ? (assignment as any).technicians[0]
+      : (assignment as any).technicians;
+    const profile: any = Array.isArray(tech?.profiles) ? tech.profiles[0] : tech?.profiles;
+    const revieweeId = profile?.user_id as string | undefined;
+
+    if (!revieweeId) {
+      throw new Error("Could not identify the technician to review");
+    }
+    if (revieweeId === context.userId) {
+      throw new Error("You cannot review yourself");
+    }
+
+    const { data: review, error } = await context.supabase
+      .from("reviews")
+      .insert({
+        assignment_id: assignment.id,
+        reviewer_id: context.userId,
+        reviewee_id: revieweeId,
+        rating: data.rating,
+        comment: data.comment?.trim() ? data.comment.trim() : null,
+      })
+      .select("id, assignment_id, rating, comment, created_at")
+      .single();
+
+    if (error) {
+      if ((error as any).code === "23505") {
+        throw new Error("You have already reviewed this repair.");
+      }
+      throw new Error(`Failed to submit review: ${error.message}`);
+    }
+
+    return review;
   });
 
 /* ------------------------------------------------------------------ */

@@ -13,6 +13,19 @@ async function isCurrentUserAdmin(context: any) {
   return canViewAllRequests(data ? [data.role] : []);
 }
 
+async function listAllAuthUsers(supabaseAdmin: any) {
+  const users: Array<{ id: string; email?: string }> = [];
+  const perPage = 1000;
+  for (let page = 1; page <= 100; page++) {
+    const { data, error } = await supabaseAdmin.auth.admin.listUsers({ page, perPage });
+    if (error) throw new Error("Failed to load user accounts");
+    const batch = data?.users ?? [];
+    users.push(...batch);
+    if (batch.length < perPage) break;
+  }
+  return users;
+}
+
 export const getAdminRequestOverview = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ page: z.number().int().min(1).default(1) }).parse(input ?? {}))
@@ -68,9 +81,8 @@ export const listAdmins = createServerFn({ method: "GET" })
       .order("created_at", { ascending: true });
     if (error) throw new Error(`Failed to load admins: ${error.message}`);
 
-    const { data: usersData, error: usersError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
-    if (usersError) throw new Error("Failed to load user accounts");
-    const emailById = new Map(usersData.users.map((u) => [u.id, u.email ?? ""]));
+    const users = await listAllAuthUsers(supabaseAdmin);
+    const emailById = new Map(users.map((u) => [u.id, u.email ?? ""]));
 
     const { data: profiles } = await supabaseAdmin
       .from("profiles")
@@ -102,9 +114,8 @@ export const grantAdminByEmail = createServerFn({ method: "POST" })
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const email = data.email.trim().toLowerCase();
 
-    const { data: usersData, error: usersError } = await supabaseAdmin.auth.admin.listUsers({ perPage: 1000 });
-    if (usersError) throw new Error("Failed to look up user accounts");
-    const target = usersData.users.find((u) => (u.email ?? "").toLowerCase() === email);
+    const users = await listAllAuthUsers(supabaseAdmin);
+    const target = users.find((u) => (u.email ?? "").toLowerCase() === email);
     if (!target) throw new Error("No account exists with that email. Ask them to sign up first.");
 
     const { error } = await supabaseAdmin

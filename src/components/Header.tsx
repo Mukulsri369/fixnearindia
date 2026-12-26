@@ -6,11 +6,10 @@ import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useServerFn } from "@tanstack/react-start";
 import { useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { toast } from "sonner";
-import { signOut } from "@/lib/auth.functions";
+import { supabase } from "@/integrations/supabase/client";
 import { NotificationBell } from "./NotificationBell";
 
 const navLinks = [
@@ -23,7 +22,6 @@ export function Header() {
   const pathname = useRouterState({ select: (s) => s.location.pathname });
   const { isAuthenticated, isLoading } = useAuth();
   const [open, setOpen] = useState(false);
-  const doSignOut = useServerFn(signOut);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
 
@@ -32,7 +30,7 @@ export function Header() {
   const handleSignOut = async () => {
     await queryClient.cancelQueries();
     queryClient.clear();
-    await doSignOut({ data: undefined });
+    await supabase.auth.signOut();
     navigate({ to: "/", replace: true });
     toast.success("Signed out");
   };

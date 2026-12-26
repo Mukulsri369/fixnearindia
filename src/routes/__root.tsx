@@ -10,7 +10,6 @@ import {
 import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
-import { reportLovableError } from "../lib/lovable-error-reporting";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { AuthProvider } from "@/hooks/use-auth";
@@ -44,7 +43,7 @@ function ErrorComponent({ error, reset }: { error: unknown; reset: () => void })
   console.error(error);
   const router = useRouter();
   useEffect(() => {
-    reportLovableError(error instanceof Error ? error : new Error(String(error)), { boundary: "tanstack_root_error_component" });
+    console.error("Route error boundary:", error);
   }, [error]);
 
   return (
@@ -93,8 +92,8 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:site", content: "@FixNearIndia" },
       { name: "twitter:title", content: "FixNear India — Trusted Electronics Repair Technicians" },
       { name: "twitter:description", content: "Connect with verified electronics repair technicians near you in India. Laptops, ACs, TVs, washing machines, and more." },
-      { property: "og:image", content: "https://id-preview--5e5a2763-8d97-4eba-bf3e-b0c5d3930af4.lovable.app/images/hero-technician.jpg" },
-      { name: "twitter:image", content: "https://id-preview--5e5a2763-8d97-4eba-bf3e-b0c5d3930af4.lovable.app/images/hero-technician.jpg" },
+      { property: "og:image", content: "/images/hero-technician.jpg" },
+      { name: "twitter:image", content: "/images/hero-technician.jpg" },
     ],
     links: [
       {

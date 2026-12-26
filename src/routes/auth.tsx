@@ -3,7 +3,6 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { Eye, EyeOff, Loader2, Chrome, ArrowLeft } from "lucide-react";
 import { supabase } from "@/integrations/supabase/client";
-import { lovable } from "@/integrations/lovable";
 import { Button } from "@/components/ui/button";
 import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
@@ -108,24 +107,18 @@ function AuthPage() {
   const handleGoogleSignIn = async () => {
     setIsLoading(true);
     try {
-      const result = await lovable.auth.signInWithOAuth("google", {
-        redirect_uri: window.location.origin,
+      const { error } = await supabase.auth.signInWithOAuth({
+        provider: "google",
+        options: {
+          redirectTo: `${window.location.origin}/dashboard`,
+        },
       });
 
-      if (result.error) {
-        throw new Error(result.error.message);
+      if (error) {
+        throw new Error(error.message);
       }
-
-      if (result.redirected) {
-        return;
-      }
-
-      await ensureProfile({ data: undefined });
-      toast.success("Signed in with Google");
-      navigate({ to: "/dashboard" });
     } catch (err: any) {
       toast.error(err.message || "Google sign-in failed");
-    } finally {
       setIsLoading(false);
     }
   };

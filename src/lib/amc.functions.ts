@@ -135,10 +135,14 @@ export const getAmcDetail = createServerFn({ method: "GET" })
       : [];
     const contract = contracts[0] ?? null;
     let repairs: any[] = [];
-    if (contract) {
-      const { data: repairRows } = await context.supabase.from("repair_requests").select(
-        "id, issue_description, status, priority, created_at, response_due_at, request_assignments(id, status, accepted_at, completed_at)"
-      ).eq("amc_contract_id", contract.id).order("created_at", { ascending: false });
+    if (request.asset_id) {
+      const { data: repairRows } = await context.supabase
+        .from("repair_requests")
+        .select(
+          "id, issue_description, status, priority, amc_contract_id, created_at, response_due_at, request_assignments(id, status, accepted_at, completed_at)",
+        )
+        .eq("asset_id", request.asset_id)
+        .order("created_at", { ascending: false });
       repairs = repairRows ?? [];
     }
     const technician = await technicianForUser(context);

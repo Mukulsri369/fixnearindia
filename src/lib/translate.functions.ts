@@ -9,7 +9,7 @@ const inputSchema = z.object({
 export const translateTexts = createServerFn({ method: "POST" })
   .inputValidator((input) => inputSchema.parse(input))
   .handler(async ({ data }) => {
-    const apiKey = process.env["LOVABLE_API_KEY"];
+    const apiKey = process.env.GEMINI_API_KEY;
     if (!apiKey) return { translations: data.texts };
 
     const prompt = [
@@ -22,21 +22,17 @@ export const translateTexts = createServerFn({ method: "POST" })
       JSON.stringify(data.texts),
     ].join("\n");
 
-    const response = await fetch("https://ai.gateway.lovable.dev/v1/chat/completions", {
-      method: "POST",
-      headers: {
-        Authorization: `Bearer ${apiKey}`,
-        "Content-Type": "application/json",
+    const response = await fetch(
+      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
+      {
+        method: "POST",
+        headers: { "Content-Type": "application/json" },
+        body: JSON.stringify({
+          contents: [{ parts: [{ text: prompt }] }],
+          generationConfig: { responseMimeType: "application/json" },
+        }),
       },
-      body: JSON.stringify({
-        model: "google/gemini-2.5-flash",
-        messages: [
-          { role: "system", content: "You are a precise UI localisation engine. Output JSON only." },
-          { role: "user", content: prompt },
-        ],
-        response_format: { type: "json_object" },
-      }),
-    });
+    );
 
     if (!response.ok) {
       const detail = await response.text();
@@ -44,9 +40,9 @@ export const translateTexts = createServerFn({ method: "POST" })
     }
 
     const payload = (await response.json()) as {
-      choices?: Array<{ message?: { content?: string } }>;
+      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
     };
-    const content = payload.choices?.[0]?.message?.content ?? "{}";
+    const content = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
 
     let translations: string[] = [];
     try {

@@ -7,8 +7,8 @@ import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { toast } from "sonner";
 import { useNavigate } from "@tanstack/react-router";
-import { useServerFn } from "@tanstack/react-start";
-import { getCurrentUserProfile, getCurrentUserRole, signOut } from "@/lib/auth.functions";
+import { supabase } from "@/integrations/supabase/client";
+import { getCurrentUserProfile, getCurrentUserRole } from "@/lib/auth.functions";
 import { getMyRepairRequests } from "@/lib/repairs.functions";
 import { Badge } from "@/components/ui/badge";
 import { useState } from "react";
@@ -33,6 +33,8 @@ const roleQueryOptions = () =>
         isTechnician: false,
         hasTechnicianApplication: false,
         isTechnicianApproved: false,
+        avgRating: null,
+        totalReviews: 0,
       };
     },
   });
@@ -74,14 +76,13 @@ function DashboardPage() {
   const isTechnicianApproved = (roleData as any)?.isTechnicianApproved ?? isTechnician;
   const navigate = useNavigate();
   const queryClient = useQueryClient();
-  const doSignOut = useServerFn(signOut);
   const [isSigningOut, setIsSigningOut] = useState(false);
 
   const handleSignOut = async () => {
     setIsSigningOut(true);
     await queryClient.cancelQueries();
     queryClient.clear();
-    await doSignOut({ data: undefined });
+    await supabase.auth.signOut();
     navigate({ to: "/", replace: true });
     toast.success("Signed out");
     setIsSigningOut(false);
@@ -143,7 +144,18 @@ function DashboardPage() {
                   <Star className="h-4 w-4 text-muted-foreground" />
                 </CardHeader>
                 <CardContent>
-                  <div className="text-2xl font-bold">—</div>
+                  {(roleData as any)?.totalReviews > 0 && (roleData as any)?.avgRating != null ? (
+                    <div>
+                      <div className="text-2xl font-bold">
+                        {Number((roleData as any).avgRating).toFixed(1)}
+                      </div>
+                      <p className="text-xs text-muted-foreground">
+                        {(roleData as any).totalReviews} review{(roleData as any).totalReviews === 1 ? "" : "s"}
+                      </p>
+                    </div>
+                  ) : (
+                    <div className="text-2xl font-bold">—</div>
+                  )}
                 </CardContent>
               </Card>
             ) : null}

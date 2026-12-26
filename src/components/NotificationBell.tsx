@@ -1,3 +1,5 @@
+import { useState } from "react";
+import { Link } from "@tanstack/react-router";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { Bell } from "lucide-react";
@@ -6,10 +8,21 @@ import { Popover, PopoverContent, PopoverTrigger } from "@/components/ui/popover
 import { ScrollArea } from "@/components/ui/scroll-area";
 import { getMyNotifications, markNotificationsRead } from "@/lib/notifications.functions";
 
+function getNotificationLink(data: any) {
+  if (data?.repair_request_id) {
+    return { to: "/request/$id" as const, params: { id: String(data.repair_request_id) } };
+  }
+  if (data?.amc_request_id) {
+    return { to: "/amc/$id" as const, params: { id: String(data.amc_request_id) } };
+  }
+  return null;
+}
+
 export function NotificationBell() {
   const fetchNotifications = useServerFn(getMyNotifications);
   const markRead = useServerFn(markNotificationsRead);
   const queryClient = useQueryClient();
+  const [open, setOpen] = useState(false);
 
   const { data } = useQuery({
     queryKey: ["notifications"],
@@ -20,15 +33,16 @@ export function NotificationBell() {
   const items = data ?? [];
   const unread = items.filter((n: any) => !n.read).length;
 
-  const handleOpenChange = async (open: boolean) => {
-    if (open && unread > 0) {
+  const handleOpenChange = async (nextOpen: boolean) => {
+    setOpen(nextOpen);
+    if (nextOpen && unread > 0) {
       await markRead({ data: {} });
       queryClient.invalidateQueries({ queryKey: ["notifications"] });
     }
   };
 
   return (
-    <Popover onOpenChange={handleOpenChange}>
+    <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
         <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
           <Bell className="h-5 w-5" />
@@ -46,15 +60,34 @@ export function NotificationBell() {
         ) : (
           <ScrollArea className="max-h-80">
             <ul className="divide-y">
-              {items.map((n: any) => (
-                <li key={n.id} className={`px-4 py-3 ${n.read ? "" : "bg-accent/40"}`}>
-                  <p className="text-sm font-medium">{n.title}</p>
-                  {n.body && <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>}
-                  <p className="mt-1 text-xs text-muted-foreground">
-                    {new Date(n.created_at).toLocaleString()}
-                  </p>
-                </li>
-              ))}
+              {items.map((n: any) => {
+                const target = getNotificationLink(n.data);
+                const content = (
+                  <>
+                    <p className="text-sm font-medium">{n.title}</p>
+                    {n.body && <p className="mt-0.5 text-sm text-muted-foreground">{n.body}</p>}
+                    <p className="mt-1 text-xs text-muted-foreground">
+                      {new Date(n.created_at).toLocaleString()}
+                    </p>
+                  </>
+                );
+                return (
+                  <li key={n.id} className={n.read ? "" : "bg-accent/40"}>
+                    {target ? (
+                      <Link
+                        to={target.to}
+                        params={target.params}
+                        onClick={() => setOpen(false)}
+                        className="block px-4 py-3 transition-colors hover:bg-accent/60"
+                      >
+                        {content}
+                      </Link>
+                    ) : (
+                      <div className="px-4 py-3">{content}</div>
+                    )}
+                  </li>
+                );
+              })}
             </ul>
           </ScrollArea>
         )}

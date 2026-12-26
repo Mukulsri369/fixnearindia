@@ -2,7 +2,9 @@ import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
 import { z } from "zod";
 
-const PLATFORM_ADMIN_EMAIL = "mukul.srivastava.025@gmail.com";
+function getPlatformAdminEmail() {
+  return (process.env.PLATFORM_ADMIN_EMAIL ?? "").trim().toLowerCase();
+}
 
 const documentSchema = z.object({
   base64: z.string().min(10),
@@ -97,7 +99,7 @@ export const getCurrentUserRole = createServerFn({ method: "GET" })
     const { data: technicianApplication } = profile
       ? await context.supabase
           .from("technicians")
-          .select("id, is_approved")
+          .select("id, is_approved, avg_rating, total_reviews")
           .eq("profile_id", profile.id)
           .maybeSingle()
       : { data: null };
@@ -117,6 +119,8 @@ export const getCurrentUserRole = createServerFn({ method: "GET" })
       isTechnician: effectiveRoles.includes("technician"),
       hasTechnicianApplication: !!technicianApplication,
       isTechnicianApproved: isApprovedTechnician,
+      avgRating: technicianApplication?.avg_rating ?? null,
+      totalReviews: technicianApplication?.total_reviews ?? 0,
     };
   });
 
@@ -131,25 +135,25 @@ export const createProfileIfMissing = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (!existingProfile) {
-      const { error: profileError } = await context.supabase.from("profiles").insert({
-        user_id: context.userId,
-      });
+      const { error: profileError } = await context.supabase
+        .from("profiles")
+        .upsert({ user_id: context.userId }, { onConflict: "user_id", ignoreDuplicates: true });
       if (profileError) {
         throw new Error(`Failed to create profile: ${profileError.message}`);
       }
 
-      const { error: roleError } = await context.supabase.from("user_roles").insert({
-        user_id: context.userId,
-        role: "customer",
-      });
+      const { error: roleError } = await context.supabase
+        .from("user_roles")
+        .upsert({ user_id: context.userId, role: "customer" }, { onConflict: "user_id,role", ignoreDuplicates: true });
       if (roleError) {
         console.error("Role creation error:", roleError);
       }
     }
 
-    // The platform owner is always an admin.
+    // Optional env-configured bootstrap admin email.
+    const platformAdminEmail = getPlatformAdminEmail();
     const email = String((context.claims as any)?.email ?? "").toLowerCase();
-    if (email === PLATFORM_ADMIN_EMAIL) {
+    if (platformAdminEmail && email === platformAdminEmail) {
       const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       await supabaseAdmin
         .from("user_roles")
