@@ -405,6 +405,50 @@ export const HI_DICTIONARY: Record<string, string> = {
   "Business type": "व्यवसाय का प्रकार",
   "Add document": "दस्तावेज़ जोड़ें",
   "Your offers, active repairs and invoices.": "आपके ऑफ़र, सक्रिय रिपेयर और बिल।",
+
+  // Auth role fork & Email OTP
+  "Welcome back": "वापस स्वागत है",
+  "Create an account": "खाता बनाएँ",
+  "Sign in to book repairs or manage your jobs": "रिपेयर बुक करने या अपने काम प्रबंधित करने के लिए साइन इन करें",
+  "Choose how you want to use FixNear India": "चुनें कि आप FixNear India का उपयोग कैसे करना चाहते हैं",
+  "We'll email you a 6-digit verification code": "हम आपको ईमेल पर 6 अंकों का सत्यापन कोड भेजेंगे",
+  "I'm a Customer": "मैं एक ग्राहक हूँ",
+  "Book repairs, track devices, and manage AMC plans with quick email OTP login.":
+    "त्वरित ईमेल OTP लॉगिन के साथ रिपेयर बुक करें, उपकरण ट्रैक करें और AMC प्लान प्रबंधित करें।",
+  "Continue with email OTP": "ईमेल OTP से जारी रखें",
+  "I'm a Technician": "मैं एक टेक्नीशियन हूँ",
+  "Register your trade, equipment, services, and brands to receive nearby jobs.":
+    "नज़दीकी काम पाने के लिए अपना ट्रेड, उपकरण, सेवाएँ और ब्रांड पंजीकृत करें।",
+  "Start technician signup": "टेक्नीशियन साइन अप शुरू करें",
+  "Choose a different account type": "कोई अन्य खाता प्रकार चुनें",
+  "Full name (optional)": "पूरा नाम (वैकल्पिक)",
+  "Send 6-digit OTP": "6 अंकों का OTP भेजें",
+  "Change email": "ईमेल बदलें",
+  "Verification code": "सत्यापन कोड",
+  "Verify & continue": "सत्यापित करें और आगे बढ़ें",
+  "Resend OTP": "OTP दोबारा भेजें",
+  "Want to offer repair services?": "रिपेयर सेवाएँ देना चाहते हैं?",
+  "Google": "Google",
+
+  // Unified Technician Signup & Post-Signup KYC
+  "Join as a Technician": "टेक्नीशियन के रूप में जुड़ें",
+  "Already have an account? Sign in": "पहले से खाता है? साइन इन करें",
+  "WhatsApp number (optional)": "व्हाट्सएप नंबर (वैकल्पिक)",
+  "Technician type": "टेक्नीशियन का प्रकार",
+  "Verify your email to continue": "आगे बढ़ने के लिए अपना ईमेल सत्यापित करें",
+  "We'll send a 6-digit verification code to create your account and save your progress.":
+    "आपका खाता बनाने और प्रगति सहेजने के लिए हम 6 अंकों का सत्यापन कोड भेजेंगे।",
+  "Optional — can upload later": "वैकल्पिक — बाद में अपलोड कर सकते हैं",
+  "Finish signup (upload documents later)": "साइन अप पूरा करें (दस्तावेज़ बाद में अपलोड करें)",
+  "Complete verification documents": "सत्यापन दस्तावेज़ पूरे करें",
+  "Your technician profile is saved. Upload your Government ID and PAN (stored privately) so our team can approve your account.":
+    "आपकी टेक्नीशियन प्रोफ़ाइल सहेजी गई है। खाते की मंज़ूरी के लिए अपना सरकारी पहचान पत्र और PAN (निजी रूप से संग्रहीत) अपलोड करें।",
+  "Verification note": "सत्यापन नोट",
+  "Submit documents for verification": "सत्यापन के लिए दस्तावेज़ जमा करें",
+  "Edit profile details": "प्रोफ़ाइल विवरण संपादित करें",
+  "Upload documents / view status": "दस्तावेज़ अपलोड करें / स्थिति देखें",
+  "Optional now — you can upload Government ID & PAN after signup from your dashboard to speed up admin approval. Documents are stored privately and only visible to you and our verification team.":
+    "अभी वैकल्पिक — तेज़ एडमिन मंज़ूरी के लिए आप साइन अप के बाद डैशबोर्ड से सरकारी पहचान पत्र और PAN अपलोड कर सकते हैं। दस्तावेज़ निजी रूप से संग्रहीत हैं और केवल आपको व हमारी सत्यापन टीम को दिखते हैं।",
 };
 
 const LOWER_MAP = new Map<string, string>();
@@ -474,6 +518,18 @@ export function lookupHindi(raw: string): string | null {
   const daysMatch = key.match(/^(\d+)\s+days?$/i);
   if (daysMatch) {
     return `${daysMatch[1]} दिन`;
+  }
+
+  // "Resend code in 45s"
+  const resendMatch = key.match(/^Resend code in\s+(\d+)s$/i);
+  if (resendMatch) {
+    return `${resendMatch[1]} सेकंड में कोड दोबारा भेजें`;
+  }
+
+  // "Enter the 6-digit code sent to you@example.com"
+  const otpSentMatch = key.match(/^Enter the 6-digit code sent to\s+(.+)$/i);
+  if (otpSentMatch) {
+    return `${otpSentMatch[1]} पर भेजा गया 6 अंकों का कोड दर्ज करें`;
   }
 
   return null;

@@ -231,9 +231,14 @@ function DashboardPage() {
                     </Link>
                   ) : null}
                   {!isTechnicianApproved && hasTechnicianApplication ? (
-                    <p className="rounded-md border border-border bg-muted px-3 py-2 text-sm text-muted-foreground">
-                      Technician application pending approval.
-                    </p>
+                    <div className="space-y-2 rounded-md border border-border bg-muted px-3 py-2.5 text-sm text-muted-foreground">
+                      <p>Technician application pending approval.</p>
+                      <Link to="/register-technician">
+                        <Button variant="outline" size="sm" className="w-full">
+                          Upload documents / view status
+                        </Button>
+                      </Link>
+                    </div>
                   ) : null}
                   {isTechnicianApproved ? (
                     <>

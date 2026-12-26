@@ -1,5 +1,6 @@
 import { createServerFn } from "@tanstack/react-start";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { categorySlugsForCatalogCategories } from "@/lib/category-mapping";
 import { z } from "zod";
 
 const draftSchema = z.record(z.string(), z.unknown());
@@ -192,6 +193,9 @@ export const submitOnboarding = createServerFn({ method: "POST" })
       (d: any) => d && typeof d.filePath === "string" && d.filePath.length > 0,
     );
 
+    const hasDocuments = draft.documents.length > 0;
+    const nextStatus = hasDocuments ? "submitted" : "verification_required";
+
     if (!draft.fullName || String(draft.fullName).trim().length < 2) throw new Error("Full name is required");
     if (!draft.phone || String(draft.phone).replace(/\D/g, "").length < 10) throw new Error("A valid phone number is required");
     if (!Array.isArray(draft.segments) || draft.segments.length === 0) throw new Error("Select at least one service segment");
@@ -199,8 +203,6 @@ export const submitOnboarding = createServerFn({ method: "POST" })
     if (!Array.isArray(draft.services) || draft.services.length === 0) throw new Error("Select at least one service offered");
     if (!Array.isArray(draft.serviceAreas) || draft.serviceAreas.length === 0) throw new Error("Add at least one service area");
     if (!Array.isArray(draft.serviceModes) || draft.serviceModes.length === 0) throw new Error("Select at least one service mode");
-    if (draft.documents.length === 0)
-      throw new Error("Upload at least one verification document (choose a file so it finishes uploading)");
 
 
     const normalizedPhone = String(draft.phone).replace(/\D/g, "");
@@ -276,10 +278,10 @@ export const submitOnboarding = createServerFn({ method: "POST" })
       pincode: area0.pincode ?? null,
       service_radius_km: Number(area0.radiusKm ?? 10),
       address: workshop.address ?? null,
-      onboarding_status: "submitted",
-      completion_percent: 100,
+      onboarding_status: nextStatus,
+      completion_percent: hasDocuments ? 100 : 85,
       submitted_at: new Date().toISOString(),
-      review_notes: null,
+      review_notes: hasDocuments ? null : "Upload Government ID and PAN to complete verification.",
       is_approved: false,
       is_available: true,
     } as any;
@@ -325,13 +327,32 @@ export const submitOnboarding = createServerFn({ method: "POST" })
       verification_status: "pending",
     }));
 
-    const brandRows = ((draft.brands as string[]) ?? []).map((brand) => ({
-      technician_id: technicianId,
-      segment: draft.segments[0],
-      brand,
-      experience_years: Number(draft.experienceYears ?? 0),
-      verification_status: "pending",
-    }));
+    const rawBrands = Array.isArray(draft.brands) ? draft.brands : [];
+    const brandRows = rawBrands
+      .map((entry: any) => {
+        if (entry && typeof entry === "object" && typeof entry.brand === "string" && entry.brand.trim()) {
+          return {
+            technician_id: technicianId,
+            segment: typeof entry.segment === "string" && entry.segment ? entry.segment : draft.segments[0],
+            category: typeof entry.category === "string" && entry.category ? entry.category : null,
+            brand: entry.brand.trim(),
+            experience_years: Number(draft.experienceYears ?? 0),
+            verification_status: "pending",
+          };
+        }
+        if (typeof entry === "string" && entry.trim()) {
+          return {
+            technician_id: technicianId,
+            segment: draft.segments[0],
+            category: null,
+            brand: entry.trim(),
+            experience_years: Number(draft.experienceYears ?? 0),
+            verification_status: "pending",
+          };
+        }
+        return null;
+      })
+      .filter((row): row is NonNullable<typeof row> => row !== null);
 
     const serviceRows = ((draft.services as string[]) ?? []).map((service) => ({
       technician_id: technicianId,
@@ -421,37 +442,100 @@ export const submitOnboarding = createServerFn({ method: "POST" })
       );
     }
 
-    /* legacy category links so job matching keeps working ------------- */
-    const categoryNames = Array.from(new Set((draft.equipment as any[]).map((e) => e.category)));
-    const { data: categoryRows } = await supabaseAdmin.from("categories").select("id, name");
-    const matched = (categoryRows ?? []).filter((c) =>
-      categoryNames.some((name: string) => {
-        const a = String(name).toLowerCase();
-        const b = String(c.name).toLowerCase();
-        return a === b || a.includes(b) || b.includes(a);
-      }),
-    );
-    if (matched.length) {
+    /* deterministic 53 -> 15 category links for accurate job matching */
+    const categoryNames = Array.from(new Set((draft.equipment as any[]).map((e) => String(e.category))));
+    const mappedSlugs = categorySlugsForCatalogCategories(categoryNames);
+    const { data: categoryRows } = await supabaseAdmin
+      .from("categories")
+      .select("id, slug")
+      .in("slug", mappedSlugs);
+    if (categoryRows?.length) {
       await supabase
         .from("technician_categories")
-        .insert(matched.map((c) => ({ technician_id: technicianId, category_id: c.id })) as any);
+        .insert(categoryRows.map((c) => ({ technician_id: technicianId, category_id: c.id })) as any);
     }
 
-    /* mark draft submitted ------------------------------------------- */
+    /* mark draft submitted / awaiting documents ---------------------- */
     if (draftRow) {
       await supabase
         .from("technician_onboarding")
         .update({
           technician_id: technicianId,
-          status: "submitted",
+          status: nextStatus,
           current_step: 16,
-          completion_percent: 100,
+          completion_percent: hasDocuments ? 100 : 85,
           submitted_at: new Date().toISOString(),
         })
         .eq("id", draftRow.id);
     }
 
-    return { ok: true, alreadySubmitted: false, technicianId };
+    return { ok: true, alreadySubmitted: false, technicianId, needsDocuments: !hasDocuments };
+  });
+
+export const submitVerificationDocuments = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        documents: z
+          .array(
+            z.object({
+              documentType: z.string().min(2).max(120),
+              filePath: z.string().min(3).max(500),
+              fileName: z.string().max(250).optional(),
+            }),
+          )
+          .min(1),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { supabase, userId } = context;
+
+    const { data: profile } = await supabase
+      .from("profiles")
+      .select("id")
+      .eq("user_id", userId)
+      .maybeSingle();
+    if (!profile) throw new Error("Profile not found");
+
+    const { data: technician } = await supabase
+      .from("technicians")
+      .select("id, onboarding_status")
+      .eq("profile_id", profile.id)
+      .maybeSingle();
+    if (!technician) throw new Error("Complete your technician signup first");
+
+    // Ensure every uploaded document path belongs to the authenticated caller.
+    for (const doc of data.documents) {
+      if (!doc.filePath.startsWith(`${userId}/`)) {
+        throw new Error("Invalid document path");
+      }
+    }
+
+    await supabase.from("technician_documents").delete().eq("technician_id", technician.id);
+    const { error: insertError } = await supabase.from("technician_documents").insert(
+      data.documents.map((doc) => ({
+        technician_id: technician.id,
+        document_type: doc.documentType,
+        file_path: doc.filePath,
+        verification_status: "pending",
+      })) as any,
+    );
+    if (insertError) throw new Error(`Failed to save documents: ${insertError.message}`);
+
+    const { error: updateError } = await supabase
+      .from("technicians")
+      .update({
+        onboarding_status: "submitted",
+        completion_percent: 100,
+        review_notes: null,
+        submitted_at: new Date().toISOString(),
+      } as any)
+      .eq("id", technician.id);
+    if (updateError) throw new Error(`Failed to update verification status: ${updateError.message}`);
+
+    return { ok: true };
   });
 
 /* ------------------------------------------------------------------ */

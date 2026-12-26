@@ -47,6 +47,8 @@ function createUnconfiguredSupabaseClient(): ReturnType<typeof createClient<Data
     }),
     signUp: async () => ({ data: { user: null, session: null }, error: notConfiguredError }),
     signInWithPassword: async () => ({ data: { user: null, session: null }, error: notConfiguredError }),
+    signInWithOtp: async () => ({ data: { user: null, session: null, messageId: null }, error: notConfiguredError }),
+    verifyOtp: async () => ({ data: { user: null, session: null }, error: notConfiguredError }),
     signInWithOAuth: async () => ({ data: { provider: 'google', url: null }, error: notConfiguredError }),
     signOut: async () => ({ error: null }),
     resetPasswordForEmail: async () => ({ data: {}, error: notConfiguredError }),

@@ -712,8 +712,12 @@ SECURITY DEFINER
 SET search_path = public, private
 AS $$
 BEGIN
-  INSERT INTO public.profiles (user_id, full_name)
-  VALUES (NEW.id, COALESCE(NEW.raw_user_meta_data->>'full_name', NEW.email))
+  INSERT INTO public.profiles (user_id, full_name, phone)
+  VALUES (
+    NEW.id,
+    COALESCE(NULLIF(trim(NEW.raw_user_meta_data->>'full_name'), ''), NEW.email),
+    NULLIF(trim(NEW.raw_user_meta_data->>'phone'), '')
+  )
   ON CONFLICT (user_id) DO NOTHING;
 
   INSERT INTO public.user_roles (user_id, role)

@@ -1,9 +1,9 @@
 import { createFileRoute, useNavigate, Link } from "@tanstack/react-router";
 import { useEffect, useMemo, useState } from "react";
 import { motion } from "framer-motion";
-import { ArrowLeft, ArrowRight, Check, Loader2, Plus, Search, Trash2, Wrench, Zap } from "lucide-react";
+import { ArrowLeft, ArrowRight, Check, FileUp, KeyRound, Loader2, Mail, Plus, Search, Trash2, Wrench, Zap } from "lucide-react";
 import { toast } from "sonner";
-import { useQuery } from "@tanstack/react-query";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 
 import { Button } from "@/components/ui/button";
@@ -47,8 +47,11 @@ import {
   getOnboardingState,
   saveOnboardingStep,
   submitOnboarding,
+  submitVerificationDocuments,
   uploadOnboardingFile,
 } from "@/lib/onboarding.functions";
+import { createProfileIfMissing } from "@/lib/auth.functions";
+import { supabase } from "@/integrations/supabase/client";
 import { useAuth } from "@/hooks/use-auth";
 
 export const Route = createFileRoute("/register-technician")({
@@ -73,7 +76,33 @@ export const Route = createFileRoute("/register-technician")({
 });
 
 type EquipmentPick = { segment: string; category: string; equipment: string };
+type BrandPick = { segment: string; category: string; brand: string };
 type Draft = Record<string, any>;
+
+const RESEND_COOLDOWN_SECONDS = 60;
+
+function normalizeBrands(raw: unknown): BrandPick[] {
+  if (!Array.isArray(raw)) return [];
+  const result: BrandPick[] = [];
+  for (const entry of raw) {
+    if (entry && typeof entry === "object" && typeof (entry as any).brand === "string" && (entry as any).brand.trim()) {
+      result.push({
+        segment: typeof (entry as any).segment === "string" ? (entry as any).segment : "",
+        category: typeof (entry as any).category === "string" ? (entry as any).category : "",
+        brand: (entry as any).brand.trim(),
+      });
+    } else if (typeof entry === "string" && entry.trim()) {
+      result.push({ segment: "", category: "", brand: entry.trim() });
+    }
+  }
+  return result;
+}
+
+function resolveCategorySegment(category: string, equipment: EquipmentPick[], segments: string[]): string {
+  const match = equipment.find((p) => p.category === category && p.segment);
+  if (match) return match.segment;
+  return segments[0] ?? "home";
+}
 
 const emptyDraft: Draft = {
   fullName: "",
@@ -90,7 +119,7 @@ const emptyDraft: Draft = {
   segments: [],
   equipment: [] as EquipmentPick[],
   skills: [],
-  brands: [],
+  brands: [] as BrandPick[],
   services: [],
   qualifications: [],
   certifications: [],
@@ -130,13 +159,16 @@ function fileToBase64(file: File) {
 
 function RegisterTechnicianPage() {
   const navigate = useNavigate();
+  const queryClient = useQueryClient();
   const { isAuthenticated, isLoading: authLoading } = useAuth();
 
   const loadState = useServerFn(getOnboardingState);
   const doSave = useServerFn(saveOnboardingStep);
   const doUpload = useServerFn(uploadOnboardingFile);
   const doSubmit = useServerFn(submitOnboarding);
+  const doSubmitDocs = useServerFn(submitVerificationDocuments);
   const doCatalogRequest = useServerFn(createCatalogRequest);
+  const ensureProfile = useServerFn(createProfileIfMissing);
 
   const { data: state, isLoading } = useQuery({
     queryKey: ["onboarding-state"],
@@ -150,21 +182,41 @@ function RegisterTechnicianPage() {
   const [catalogQuery, setCatalogQuery] = useState("");
   const [draft, setDraft] = useState<Draft>(emptyDraft);
 
+  // Inline Email OTP state for logged-out technician signup
+  const [signupEmail, setSignupEmail] = useState("");
+  const [otpSent, setOtpSent] = useState(false);
+  const [otpCode, setOtpCode] = useState("");
+  const [otpBusy, setOtpBusy] = useState(false);
+  const [resendCooldown, setResendCooldown] = useState(0);
+
+  // Post-signup verification document upload state
+  const [editingAfterSubmit, setEditingAfterSubmit] = useState(false);
+  const [postDocs, setPostDocs] = useState<Array<{ documentType: string; filePath: string; fileName: string }>>([]);
+  const [uploadingPostDocs, setUploadingPostDocs] = useState(false);
+
   const [hydrated, setHydrated] = useState(false);
   const [saving, setSaving] = useState(false);
   const [submitting, setSubmitting] = useState(false);
   const [stepErrors, setStepErrors] = useState<string[]>([]);
 
+  useEffect(() => {
+    if (resendCooldown <= 0) return;
+    const timer = setTimeout(() => setResendCooldown((prev) => Math.max(0, prev - 1)), 1000);
+    return () => clearTimeout(timer);
+  }, [resendCooldown]);
 
   useEffect(() => {
     if (!state || hydrated) return;
     const saved = (state.draft?.data as Draft) ?? {};
-    setDraft({
+    setDraft((prev) => ({
       ...emptyDraft,
       ...saved,
-      fullName: saved.fullName || state.profile?.full_name || "",
-      phone: saved.phone || state.profile?.phone || "",
-    });
+      brands: normalizeBrands(saved.brands),
+      fullName: prev.fullName || saved.fullName || state.profile?.full_name || "",
+      phone: prev.phone || saved.phone || state.profile?.phone || "",
+      whatsappNumber: prev.whatsappNumber || saved.whatsappNumber || "",
+      technicianType: prev.technicianType || saved.technicianType || "Individual Technician",
+    }));
     const savedStep = state.draft?.current_step ?? 1;
     setStep(ACTIVE_STEPS.includes(savedStep) ? savedStep : ACTIVE_STEPS.find((s) => s >= savedStep) ?? 1);
     setHydrated(true);
@@ -196,13 +248,17 @@ function RegisterTechnicianPage() {
       (draft.availability?.days ?? []).length > 0,
       !!draft.pricing?.model,
       !!draft.business?.businessType,
-      (draft.documents ?? []).length > 0,
     ];
     return Math.round((checks.filter(Boolean).length / checks.length) * 100);
   }, [draft]);
 
-
-  const persist = async (nextStep: number) => {
+  const persist = async (nextStep: number, silentIfLoggedOut = false) => {
+    if (!isAuthenticated) {
+      if (!silentIfLoggedOut) {
+        toast.info("Verify your email OTP in Step 1 to save your progress.");
+      }
+      return;
+    }
     setSaving(true);
     try {
       await doSave({ data: { currentStep: nextStep, completionPercent: completion, data: draft } });
@@ -223,6 +279,10 @@ function RegisterTechnicianPage() {
         if (digits(draft.phone).length !== 10) errs.push("Enter a valid 10-digit phone number.");
         if (draft.whatsappNumber && digits(draft.whatsappNumber).length !== 10)
           errs.push("WhatsApp number must be 10 digits.");
+        if (!isAuthenticated) {
+          const email = signupEmail.trim().toLowerCase();
+          if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email)) errs.push("Enter a valid email address.");
+        }
         if (!draft.technicianType) errs.push("Select your technician type.");
         break;
       }
@@ -297,7 +357,6 @@ function RegisterTechnicianPage() {
       }
       case 14: {
         const docs = draft.documents ?? [];
-        if (docs.length === 0) errs.push("Add at least one verification document.");
         docs.forEach((d: any, i: number) => {
           if (!d?.documentType) errs.push(`Document ${i + 1}: select the document type.`);
           if (!d?.filePath) errs.push(`Document ${i + 1}: upload the file (or remove the row).`);
@@ -310,6 +369,90 @@ function RegisterTechnicianPage() {
     return errs;
   };
 
+  const handleSendTechnicianOtp = async () => {
+    const errs = validateStep(1);
+    if (errs.length > 0) {
+      setStepErrors(errs);
+      toast.error(errs[0]!);
+      return;
+    }
+    setStepErrors([]);
+    const email = signupEmail.trim().toLowerCase();
+    const cleanPhone = String(draft.phone ?? "").replace(/\D/g, "");
+    setOtpBusy(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: true,
+          data: {
+            full_name: String(draft.fullName ?? "").trim(),
+            phone: cleanPhone,
+          },
+        },
+      });
+      if (error) throw error;
+      setSignupEmail(email);
+      setOtpCode("");
+      setOtpSent(true);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      toast.success("6-digit verification code sent to your email");
+    } catch (err: any) {
+      toast.error(err.message || "Could not send verification code");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
+  const handleVerifyTechnicianOtp = async () => {
+    const token = otpCode.replace(/\D/g, "");
+    if (token.length !== 6) {
+      toast.error("Enter the 6-digit code from your email");
+      return;
+    }
+    const email = signupEmail.trim().toLowerCase();
+    setOtpBusy(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({ email, token, type: "email" });
+      if (error) throw error;
+      await ensureProfile({ data: undefined });
+      const fetched = await queryClient.fetchQuery({
+        queryKey: ["onboarding-state"],
+        queryFn: () => loadState(),
+      });
+      const existingStatus = fetched?.technician?.onboarding_status as string | undefined;
+      if (
+        existingStatus &&
+        !["draft", "profile_incomplete", "verification_required", "rejected"].includes(existingStatus)
+      ) {
+        setHydrated(true);
+        toast.info("Welcome back — your technician application is already on file.");
+        return;
+      }
+      const saved = (fetched?.draft?.data as Draft) ?? {};
+      const mergedDraft: Draft = {
+        ...emptyDraft,
+        ...saved,
+        brands: normalizeBrands(saved.brands),
+        fullName: draft.fullName || saved.fullName || fetched?.profile?.full_name || "",
+        phone: draft.phone || saved.phone || fetched?.profile?.phone || "",
+        whatsappNumber: draft.whatsappNumber || saved.whatsappNumber || "",
+        technicianType: draft.technicianType || saved.technicianType || "Individual Technician",
+      };
+      setDraft(mergedDraft);
+      setHydrated(true);
+      setStep(2);
+      setOtpSent(false);
+      setStepErrors([]);
+      await doSave({ data: { currentStep: 2, completionPercent: completion, data: mergedDraft } });
+      toast.success("Email verified — let's finish your technician profile");
+    } catch (err: any) {
+      toast.error(err.message || "Invalid or expired verification code");
+    } finally {
+      setOtpBusy(false);
+    }
+  };
+
   const goNext = async () => {
     const errs = validateStep(step);
     if (errs.length > 0) {
@@ -317,20 +460,26 @@ function RegisterTechnicianPage() {
       toast.error(errs[0]!);
       return;
     }
+    if (step === 1 && !isAuthenticated) {
+      const msg = otpSent
+        ? "Enter the 6-digit OTP sent to your email and click Verify & continue."
+        : "Verify your email with a 6-digit OTP to continue.";
+      setStepErrors([msg]);
+      toast.error(msg);
+      return;
+    }
     setStepErrors([]);
     const next = ACTIVE_STEPS[Math.min(stepIndex + 1, ACTIVE_STEPS.length - 1)]!;
     setStep(next);
-    await persist(next);
+    await persist(next, true);
   };
 
   const goBack = async () => {
     setStepErrors([]);
     const prev = ACTIVE_STEPS[Math.max(stepIndex - 1, 0)]!;
     setStep(prev);
-    await persist(prev);
+    await persist(prev, true);
   };
-
-
 
   const handleUpload = async (file: File, kind: string) => {
     const base64 = await fileToBase64(file);
@@ -340,6 +489,11 @@ function RegisterTechnicianPage() {
   };
 
   const handleSubmitApplication = async () => {
+    if (!isAuthenticated) {
+      setStep(1);
+      toast.error("Verify your email OTP before submitting your application.");
+      return;
+    }
     for (const s of ACTIVE_STEPS) {
       if (s === 16) continue;
       const errs = validateStep(s);
@@ -353,24 +507,21 @@ function RegisterTechnicianPage() {
 
     setStepErrors([]);
     const readyDocs = (draft.documents ?? []).filter((d: any) => d?.filePath);
-    if (readyDocs.length === 0) {
-      toast.error("Add at least one document and wait for the upload to finish");
-      setStep(14);
-      return;
-    }
-
     const payload = { ...draft, documents: readyDocs };
     setSubmitting(true);
     try {
       await doSave({ data: { currentStep: 16, completionPercent: completion, data: payload } });
       const res: any = await doSubmit({ data: { data: payload } });
-      toast.success(
-        res?.alreadySubmitted
-          ? "Your application is already submitted and under review."
-          : "Application submitted — our team will review it shortly.",
-      );
+      await queryClient.invalidateQueries({ queryKey: ["onboarding-state"] });
+      await queryClient.invalidateQueries({ queryKey: ["role"] });
+      if (res?.alreadySubmitted) {
+        toast.success("Your application is already submitted and under review.");
+      } else if (res?.needsDocuments) {
+        toast.success("Profile saved! Upload Government ID & PAN whenever you're ready to complete verification.");
+      } else {
+        toast.success("Application submitted — our team will review it shortly.");
+      }
       navigate({ to: "/dashboard" });
-
     } catch (err: any) {
       toast.error(err.message || "Could not submit application");
     } finally {
@@ -378,8 +529,26 @@ function RegisterTechnicianPage() {
     }
   };
 
+  const handleSubmitPostSignupDocs = async () => {
+    const readyDocs = postDocs.filter((d) => d.documentType && d.filePath);
+    if (readyDocs.length === 0) {
+      toast.error("Add and upload at least one verification document first.");
+      return;
+    }
+    setUploadingPostDocs(true);
+    try {
+      await doSubmitDocs({ data: { documents: readyDocs } });
+      await queryClient.invalidateQueries({ queryKey: ["onboarding-state"] });
+      await queryClient.invalidateQueries({ queryKey: ["role"] });
+      toast.success("Documents submitted — our verification team will review your profile shortly.");
+    } catch (err: any) {
+      toast.error(err.message || "Could not submit documents");
+    } finally {
+      setUploadingPostDocs(false);
+    }
+  };
 
-  if (authLoading) {
+  if (authLoading || (isAuthenticated && (isLoading || !hydrated))) {
     return (
       <div className="flex justify-center py-24">
         <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
@@ -387,31 +556,7 @@ function RegisterTechnicianPage() {
     );
   }
 
-  if (!isAuthenticated) {
-    return (
-      <div className="mx-auto max-w-md px-4 py-24 text-center">
-        <h1 className="text-3xl font-bold">Join as a technician</h1>
-        <p className="mt-3 text-muted-foreground">
-          Create an account or sign in first, then complete your technician onboarding.
-        </p>
-        <Link to="/auth">
-          <Button size="lg" className="mt-8">
-            Sign in to continue
-          </Button>
-        </Link>
-      </div>
-    );
-  }
-
-  if (isLoading || !hydrated) {
-    return (
-      <div className="flex justify-center py-24">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
-  }
-
-  const technicianStatus = state?.technician?.onboarding_status as string | undefined;
+  const technicianStatus = isAuthenticated ? (state?.technician?.onboarding_status as string | undefined) : undefined;
   const locked =
     !!technicianStatus &&
     !["draft", "profile_incomplete", "verification_required", "rejected"].includes(technicianStatus);
@@ -448,6 +593,75 @@ function RegisterTechnicianPage() {
     );
   }
 
+  if (isAuthenticated && technicianStatus === "verification_required" && !editingAfterSubmit) {
+    return (
+      <div className="mx-auto max-w-2xl px-4 py-12">
+        <Link to="/dashboard" className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+          <ArrowLeft className="h-4 w-4" /> Back to dashboard
+        </Link>
+        <Card>
+          <CardHeader>
+            <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary/10 text-primary">
+              <FileUp className="h-5 w-5" />
+            </div>
+            <CardTitle className="mt-3 text-2xl">Complete verification documents</CardTitle>
+            <p className="text-sm text-muted-foreground">
+              Your technician profile is saved. Upload your Government ID and PAN (stored privately) so our team can approve your account.
+            </p>
+          </CardHeader>
+          <CardContent className="space-y-5">
+            {state?.technician?.review_notes ? (
+              <div className="rounded-xl border border-border bg-muted p-4 text-sm">
+                <p className="font-medium">Verification note</p>
+                <p className="mt-1 text-muted-foreground">{state.technician.review_notes}</p>
+              </div>
+            ) : null}
+
+            <RowEditor
+              items={postDocs}
+              onChange={(items) => setPostDocs(items)}
+              addLabel="Add document"
+              empty={{ documentType: DOCUMENT_TYPES[0], filePath: "", fileName: "" }}
+              render={(item, update) => (
+                <div className="grid gap-3 sm:grid-cols-2">
+                  <Choice value={item.documentType} options={DOCUMENT_TYPES} onChange={(v) => update({ documentType: v })} />
+                  <div>
+                    <Input
+                      type="file"
+                      accept="image/*,application/pdf"
+                      onChange={async (e) => {
+                        const file = e.target.files?.[0];
+                        if (!file) return;
+                        try {
+                          const res = await handleUpload(file, item.documentType || "document");
+                          update({ filePath: res.path, fileName: res.fileName });
+                          toast.success("Document uploaded");
+                        } catch (err: any) {
+                          toast.error(err.message || "Upload failed");
+                        }
+                      }}
+                    />
+                    {item.filePath ? <p className="mt-1 text-xs text-muted-foreground">{item.fileName} ✓</p> : null}
+                  </div>
+                </div>
+              )}
+            />
+
+            <div className="flex flex-col gap-2 border-t border-border pt-4 sm:flex-row">
+              <Button className="flex-1" disabled={uploadingPostDocs} onClick={handleSubmitPostSignupDocs}>
+                {uploadingPostDocs ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                Submit documents for verification
+              </Button>
+              <Button variant="outline" onClick={() => setEditingAfterSubmit(true)}>
+                Edit profile details
+              </Button>
+            </div>
+          </CardContent>
+        </Card>
+      </div>
+    );
+  }
+
   const equipmentOptions = categoriesForSegments(draft.segments ?? []);
   const activeEquipmentTab =
     equipmentTab && equipmentOptions.some((o) => `${o.segment.id}||${o.category.name}` === equipmentTab)
@@ -467,6 +681,34 @@ function RegisterTechnicianPage() {
       ? brandTab
       : (brandGroups[0]?.category ?? null);
   const activeBrandGroup = brandGroups.find((g) => g.category === activeBrandTab) ?? null;
+  const activeBrandSegment = activeBrandGroup
+    ? resolveCategorySegment(activeBrandGroup.category, draft.equipment ?? [], draft.segments ?? [])
+    : (draft.segments?.[0] ?? "home");
+
+  const brandList: BrandPick[] = normalizeBrands(draft.brands);
+  const isBrandSelected = (segment: string, category: string, brand: string) =>
+    brandList.some(
+      (b) => b.brand === brand && ((b.category === category && (!b.segment || b.segment === segment)) || !b.category),
+    );
+  const toggleBrand = (segment: string, category: string, brand: string) =>
+    setDraft((prev) => {
+      const current = normalizeBrands(prev.brands);
+      const exists = current.some(
+        (b) => b.brand === brand && ((b.category === category && (!b.segment || b.segment === segment)) || !b.category),
+      );
+      if (exists) {
+        return {
+          ...prev,
+          brands: current.filter(
+            (b) => !(b.brand === brand && ((b.category === category && (!b.segment || b.segment === segment)) || !b.category)),
+          ),
+        };
+      }
+      return {
+        ...prev,
+        brands: [...current, { segment, category, brand }],
+      };
+    });
 
   const equipmentSearchGroups = searchEquipment(catalogQuery, 80, draft.segments ?? []);
   const tradePresets = presetsForSegments(draft.segments ?? []);
@@ -483,17 +725,18 @@ function RegisterTechnicianPage() {
       if (removed > 0) {
         toast.info(`Removed ${removed} equipment item${removed > 1 ? "s" : ""} from that segment.`);
       }
-      const remainingCategories: string[] = Array.from(new Set(nextEquipment.map((p) => String(p.category))));
-
-
-      const allowedBrands = new Set(brandsForCategories(remainingCategories).flatMap((g) => g.brands));
+      const remainingCategories = new Set(nextEquipment.map((p) => String(p.category)));
+      const allowedBrandNames = new Set(
+        brandsForCategories(Array.from(remainingCategories)).flatMap((g) => g.brands),
+      );
       return {
         ...prev,
         segments: segments.filter((s) => s !== segmentId),
         equipment: nextEquipment,
-        brands: (prev.brands ?? []).filter((b: string) => allowedBrands.has(b)),
+        brands: normalizeBrands(prev.brands).filter((b) =>
+          b.segment ? b.segment !== segmentId : allowedBrandNames.has(b.brand),
+        ),
       };
-
     });
 
   const suggestedSkills = suggestedSkillsForCategories(selectedEquipmentCategories);
@@ -548,6 +791,10 @@ function RegisterTechnicianPage() {
   };
 
   const requestCatalog = async (kind: "equipment" | "skill" | "service" | "brand", name: string) => {
+    if (!isAuthenticated) {
+      toast.info("Verify your email OTP in Step 1 to request a new catalog item.");
+      return;
+    }
     try {
       await doCatalogRequest({ data: { kind, name } });
       toast.success("Request sent to our catalog team");
@@ -600,26 +847,108 @@ function RegisterTechnicianPage() {
               )}
 
               {step === 1 && (
-                <div className="grid gap-4 sm:grid-cols-2">
-                  <Field label="Full name">
-                    <Input value={draft.fullName} onChange={(e) => set({ fullName: e.target.value })} placeholder="Rahul Sharma" />
-                  </Field>
-                  <Field label="Phone">
-                    <Input value={draft.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="9876543210" />
-                  </Field>
-                  <Field label="WhatsApp number (optional)">
-                    <Input value={draft.whatsappNumber} onChange={(e) => set({ whatsappNumber: e.target.value })} />
-                  </Field>
-                  <Field label="Email">
-                    <Input value={state?.email ?? ""} readOnly disabled />
-                  </Field>
-                  <Field label="Technician type" className="sm:col-span-2">
-                    <Choice
-                      value={draft.technicianType}
-                      options={[...TECHNICIAN_TYPES]}
-                      onChange={(v) => set({ technicianType: v })}
-                    />
-                  </Field>
+                <div className="space-y-5">
+                  {!isAuthenticated ? (
+                    <div className="rounded-xl border border-border bg-muted/50 p-4 text-sm">
+                      <p className="font-medium">Join as a Technician</p>
+                      <p className="mt-1 text-muted-foreground">
+                        Fill in your details and verify your email with a 6-digit OTP to save your profile and continue.{" "}
+                        <Link to="/auth" className="font-medium text-primary hover:underline">
+                          Already have an account? Sign in
+                        </Link>
+                      </p>
+                    </div>
+                  ) : null}
+
+                  <div className="grid gap-4 sm:grid-cols-2">
+                    <Field label="Full name">
+                      <Input value={draft.fullName} onChange={(e) => set({ fullName: e.target.value })} placeholder="Rahul Sharma" />
+                    </Field>
+                    <Field label="Phone">
+                      <Input value={draft.phone} onChange={(e) => set({ phone: e.target.value })} placeholder="9876543210" />
+                    </Field>
+                    <Field label="WhatsApp number (optional)">
+                      <Input value={draft.whatsappNumber} onChange={(e) => set({ whatsappNumber: e.target.value })} />
+                    </Field>
+                    <Field label="Email">
+                      {isAuthenticated ? (
+                        <Input value={state?.email ?? ""} readOnly disabled />
+                      ) : (
+                        <Input
+                          type="email"
+                          value={signupEmail}
+                          disabled={otpSent}
+                          onChange={(e) => setSignupEmail(e.target.value)}
+                          placeholder="you@example.com"
+                        />
+                      )}
+                    </Field>
+                    <Field label="Technician type" className="sm:col-span-2">
+                      <Choice
+                        value={draft.technicianType}
+                        options={[...TECHNICIAN_TYPES]}
+                        onChange={(v) => set({ technicianType: v })}
+                      />
+                    </Field>
+                  </div>
+
+                  {!isAuthenticated ? (
+                    <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+                      {!otpSent ? (
+                        <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
+                          <div>
+                            <p className="text-sm font-medium">Verify your email to continue</p>
+                            <p className="text-xs text-muted-foreground">
+                              We&apos;ll send a 6-digit verification code to create your account and save your progress.
+                            </p>
+                          </div>
+                          <Button type="button" disabled={otpBusy} onClick={handleSendTechnicianOtp} className="shrink-0">
+                            {otpBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Mail className="mr-2 h-4 w-4" />}
+                            Send 6-digit OTP
+                          </Button>
+                        </div>
+                      ) : (
+                        <div className="space-y-3">
+                          <div className="flex flex-wrap items-center justify-between gap-2">
+                            <p className="text-sm font-medium">Enter the 6-digit code sent to {signupEmail}</p>
+                            <button
+                              type="button"
+                              onClick={() => {
+                                setOtpSent(false);
+                                setOtpCode("");
+                              }}
+                              className="text-xs text-muted-foreground hover:text-foreground"
+                            >
+                              Change email
+                            </button>
+                          </div>
+                          <div className="flex flex-col gap-3 sm:flex-row sm:items-center">
+                            <Input
+                              inputMode="numeric"
+                              autoComplete="one-time-code"
+                              maxLength={6}
+                              placeholder="000000"
+                              value={otpCode}
+                              onChange={(e) => setOtpCode(e.target.value.replace(/\D/g, "").slice(0, 6))}
+                              className="font-mono text-center text-lg tracking-[0.35em] sm:max-w-[200px]"
+                            />
+                            <Button type="button" disabled={otpBusy || otpCode.length !== 6} onClick={handleVerifyTechnicianOtp}>
+                              {otpBusy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <KeyRound className="mr-2 h-4 w-4" />}
+                              Verify & continue
+                            </Button>
+                            <button
+                              type="button"
+                              disabled={otpBusy || resendCooldown > 0}
+                              onClick={handleSendTechnicianOtp}
+                              className="text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+                            >
+                              {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend OTP"}
+                            </button>
+                          </div>
+                        </div>
+                      )}
+                    </div>
+                  ) : null}
                 </div>
               )}
 
@@ -892,7 +1221,10 @@ function RegisterTechnicianPage() {
                       <div className="flex flex-wrap gap-1.5">
                         {brandGroups.map((group) => {
                           const active = group.category === activeBrandTab;
-                          const count = (draft.brands ?? []).filter((b: string) => group.brands.includes(b)).length;
+                          const groupSeg = resolveCategorySegment(group.category, draft.equipment ?? [], draft.segments ?? []);
+                          const count = group.brands.filter((brandName) =>
+                            isBrandSelected(groupSeg, group.category, brandName),
+                          ).length;
                           return (
                             <button
                               key={group.category}
@@ -924,16 +1256,20 @@ function RegisterTechnicianPage() {
                           <p className="text-sm font-medium">{activeBrandGroup.category} brands</p>
                           <ChipPicker
                             options={activeBrandGroup.brands}
-                            selected={(draft.brands ?? []).filter((b: string) => activeBrandGroup.brands.includes(b))}
+                            selected={activeBrandGroup.brands.filter((brandName) =>
+                              isBrandSelected(activeBrandSegment, activeBrandGroup.category, brandName),
+                            )}
                             placeholder={`Search ${activeBrandGroup.category} brands…`}
-                            onToggle={(v) => toggleIn("brands", v)}
+                            onToggle={(brandName) =>
+                              toggleBrand(activeBrandSegment, activeBrandGroup.category, brandName)
+                            }
                           />
                         </div>
                       ) : null}
 
-                      {(draft.brands ?? []).length > 0 && (
+                      {brandList.length > 0 && (
                         <p className="text-xs text-muted-foreground">
-                          {(draft.brands ?? []).length} brand(s) selected in total.
+                          {brandList.length} brand(s) selected in total.
                         </p>
                       )}
                     </>
@@ -1164,8 +1500,7 @@ function RegisterTechnicianPage() {
               {step === 14 && (
                 <div className="space-y-4">
                   <p className="text-sm text-muted-foreground">
-                    Documents are stored privately and only visible to you and our verification team. Government ID and
-                    PAN are mandatory for verification.
+                    Optional now — you can upload Government ID &amp; PAN after signup from your dashboard to speed up admin approval. Documents are stored privately and only visible to you and our verification team.
                   </p>
                   <RowEditor
                     items={draft.documents ?? []}
@@ -1226,12 +1561,22 @@ function RegisterTechnicianPage() {
                   <Review label="Availability" value={(draft.availability?.days ?? []).join(", ")} onEdit={() => setStep(11)} />
                   <Review label="Pricing" value={draft.pricing?.model} onEdit={() => setStep(12)} />
                   <Review label="Business" value={draft.business?.businessType} onEdit={() => setStep(13)} />
-                  <Review label="Documents" value={`${(draft.documents ?? []).length} uploaded`} onEdit={() => setStep(14)} />
+                  <Review
+                    label="Documents"
+                    value={
+                      (draft.documents ?? []).length > 0
+                        ? `${(draft.documents ?? []).length} uploaded`
+                        : "Optional — can upload later"
+                    }
+                    onEdit={() => setStep(14)}
+                  />
 
 
                   <Button className="w-full" size="lg" disabled={submitting} onClick={handleSubmitApplication}>
                     {submitting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    Submit application for verification
+                    {(draft.documents ?? []).length > 0
+                      ? "Submit application for verification"
+                      : "Finish signup (upload documents later)"}
                   </Button>
                 </div>
               )}
@@ -1241,11 +1586,13 @@ function RegisterTechnicianPage() {
                   <ArrowLeft className="mr-2 h-4 w-4" /> Back
                 </Button>
                 <div className="flex items-center gap-2">
-                  <Button variant="ghost" onClick={() => persist(step)} disabled={saving}>
-                    Save & finish later
-                  </Button>
+                  {isAuthenticated ? (
+                    <Button variant="ghost" onClick={() => persist(step)} disabled={saving}>
+                      Save & finish later
+                    </Button>
+                  ) : null}
                   {step < 16 ? (
-                    <Button onClick={goNext}>
+                    <Button onClick={goNext} disabled={step === 1 && !isAuthenticated}>
                       Next <ArrowRight className="ml-2 h-4 w-4" />
                     </Button>
                   ) : null}
