@@ -1,6 +1,6 @@
 import { describe, test } from "node:test";
 import { strict as assert } from "node:assert";
-import { canViewAllRequests, canViewDashboardRating, matchesRequestLocation } from "./request-view-rules";
+import { canViewAllRequests, canViewDashboardRating, matchesRequestLocation } from "./request-view-rules.ts";
 
 describe("request dashboard rules", () => {
   test("only admins can see all repair and AMC requests", () => {

@@ -16,7 +16,11 @@ import { createAmcRequest } from "@/lib/amc.functions";
 import { INDIA_STATES, citiesForState } from "@/lib/india-locations";
 
 const assetsQuery = () => queryOptions({ queryKey: ["my-assets"], queryFn: () => getMyAssets() });
-const searchSchema = z.object({ assetId: z.string().uuid().optional(), repairId: z.string().uuid().optional(), technicianId: z.string().uuid().optional() });
+const searchSchema = z.object({
+  assetId: z.string().uuid().optional().catch(undefined),
+  repairId: z.string().uuid().optional().catch(undefined),
+  technicianId: z.string().uuid().optional().catch(undefined),
+});
 
 export const Route = createFileRoute("/_authenticated/new-amc")({
   validateSearch: (search) => searchSchema.parse(search),

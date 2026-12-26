@@ -110,7 +110,7 @@ function DashboardPage() {
           </div>
 
           <div className={`mt-8 grid gap-4 sm:grid-cols-2 ${isTechnician ? "lg:grid-cols-4" : "lg:grid-cols-3"}`}>
-            <Card>
+            <Card className="card-interactive">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium">Role</CardTitle>
                 <User className="h-4 w-4 text-muted-foreground" />
@@ -119,7 +119,7 @@ function DashboardPage() {
                 <div className="text-2xl font-bold capitalize">{role}</div>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="card-interactive">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium">Phone</CardTitle>
                 <MapPin className="h-4 w-4 text-muted-foreground" />
@@ -128,7 +128,7 @@ function DashboardPage() {
                 <div className="text-2xl font-bold">{profile?.phone ?? "—"}</div>
               </CardContent>
             </Card>
-            <Card>
+            <Card className="card-interactive">
               <CardHeader className="flex flex-row items-center justify-between pb-2">
                 <CardTitle className="text-sm font-medium">Requests</CardTitle>
                 <Wrench className="h-4 w-4 text-muted-foreground" />
@@ -138,7 +138,7 @@ function DashboardPage() {
               </CardContent>
             </Card>
             {canViewDashboardRating(isTechnician) ? (
-              <Card>
+              <Card className="card-interactive">
                 <CardHeader className="flex flex-row items-center justify-between pb-2">
                   <CardTitle className="text-sm font-medium">Rating</CardTitle>
                   <Star className="h-4 w-4 text-muted-foreground" />

@@ -46,7 +46,7 @@ function NearbyTechniciansPage() {
   const [city, setCity] = useState<string>("all");
   const [categoryId, setCategoryId] = useState<string>("all");
 
-  const { data, isLoading } = useQuery({
+  const { data, isLoading, isError, error } = useQuery({
     queryKey: ["nearby-technicians", state, city, categoryId],
     queryFn: () =>
       fetchTechnicians({
@@ -145,6 +145,12 @@ function NearbyTechniciansPage() {
           <div className="mt-6 space-y-4">
             {isLoading ? (
               <p className="text-sm text-muted-foreground">Loading technicians…</p>
+            ) : isError ? (
+              <Card>
+                <CardContent role="alert" className="py-10 text-center text-sm text-destructive">
+                  {error instanceof Error ? error.message : "Could not load nearby technicians. Please try again."}
+                </CardContent>
+              </Card>
             ) : technicians.length === 0 ? (
               <Card>
                 <CardContent className="py-10 text-center text-sm text-muted-foreground">
@@ -159,7 +165,7 @@ function NearbyTechniciansPage() {
               </Card>
             ) : (
               technicians.map((technician) => (
-                <Card key={technician.id}>
+                <Card key={technician.id} className="card-interactive">
                   <CardHeader className="pb-3">
                     <div className="flex flex-wrap items-center justify-between gap-2">
                       <CardTitle className="flex items-center gap-2 text-lg">

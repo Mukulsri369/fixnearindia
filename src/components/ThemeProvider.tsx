@@ -19,11 +19,9 @@ function getInitialTheme(): Theme {
 
 export function ThemeProvider({ children }: { children: ReactNode }) {
   const [theme, setThemeState] = useState<Theme>("light");
-  const [mounted, setMounted] = useState(false);
 
   useEffect(() => {
     setThemeState(getInitialTheme());
-    setMounted(true);
   }, []);
 
   const setTheme = (value: Theme) => {
@@ -52,11 +50,7 @@ export function ThemeProvider({ children }: { children: ReactNode }) {
     toggleTheme,
   };
 
-  return (
-    <ThemeContext.Provider value={value}>
-      {mounted ? children : <div className="contents">{children}</div>}
-    </ThemeContext.Provider>
-  );
+  return <ThemeContext.Provider value={value}>{children}</ThemeContext.Provider>;
 }
 
 export function useTheme() {

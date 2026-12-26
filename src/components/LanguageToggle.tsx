@@ -10,18 +10,19 @@ export function LanguageToggle() {
       variant="ghost"
       size="sm"
       onClick={toggleLanguage}
-      disabled={isTranslating}
       data-no-translate
       aria-label={language === "hi" ? "Switch to English" : "Switch to Hindi"}
       title={language === "hi" ? "Switch to English" : "हिंदी में देखें"}
-      className="gap-1.5 font-medium"
+      className="group gap-1.5 font-medium transition-all duration-200"
     >
       {isTranslating ? (
-        <Loader2 className="h-4 w-4 animate-spin" />
+        <Loader2 className="h-4 w-4 animate-spin text-primary" />
       ) : (
-        <Languages className="h-4 w-4" />
+        <Languages className="h-4 w-4 transition-transform duration-200 group-hover:scale-110" />
       )}
-      <span className="text-xs">{language === "hi" ? "EN" : "हिं"}</span>
+      <span className="text-xs tracking-wide transition-opacity duration-200">
+        {language === "hi" ? "EN" : "हिं"}
+      </span>
     </Button>
   );
 }

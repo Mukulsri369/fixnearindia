@@ -38,8 +38,8 @@ export function Header() {
   return (
     <header className="fixed top-0 left-0 right-0 z-50 glass">
       <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="flex items-center gap-2 transition-opacity hover:opacity-80">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+        <Link to="/" className="group flex items-center gap-2 transition-opacity hover:opacity-90">
+          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform duration-200 group-hover:scale-105">
             <Wrench className="h-5 w-5" />
           </div>
           <span className="text-xl font-semibold tracking-tight">FixNear</span>
@@ -51,10 +51,10 @@ export function Header() {
             <Link
               key={link.to}
               to={link.to}
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors ${
+              className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${
                 isActive(link.to)
                   ? "bg-secondary text-secondary-foreground"
-                  : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  : "nav-link-underline text-muted-foreground hover:bg-accent hover:text-accent-foreground"
               }`}
             >
               {link.label}

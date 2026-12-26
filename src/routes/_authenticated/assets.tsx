@@ -131,7 +131,7 @@ function AssetsPage() {
         ) : (
           <div className="grid gap-4 sm:grid-cols-2 lg:grid-cols-3">
             {assets.map((asset) => (
-              <Card key={asset.id}>
+              <Card key={asset.id} className="card-interactive">
                 <CardHeader className="pb-3"><CardTitle className="text-lg">{asset.name}</CardTitle></CardHeader>
                 <CardContent>
                   <p className="text-sm font-medium">{[asset.brand, asset.model].filter(Boolean).join(" ") || "Brand and model not added"}</p>
@@ -156,7 +156,7 @@ function AssetsPage() {
             <DialogDescription>Add the details that identify this appliance or equipment.</DialogDescription>
           </DialogHeader>
           <form onSubmit={save} className="space-y-4">
-            <div className="space-y-2"><Label htmlFor="asset-name">Asset name</Label><Input id="asset-name" required placeholder="Living room AC" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
+            <div className="space-y-2"><Label htmlFor="asset-name">Asset name</Label><Input id="asset-name" required minLength={2} maxLength={120} placeholder="Living room AC" value={form.name} onChange={(e) => setForm({ ...form, name: e.target.value })} /></div>
             <div className="space-y-2"><Label>Repair category</Label><Select required value={form.categoryId} onValueChange={(categoryId) => setForm({ ...form, categoryId })}><SelectTrigger><SelectValue placeholder="Select category" /></SelectTrigger><SelectContent>{categories.map((category) => <SelectItem key={category.id} value={category.id}>{category.name}</SelectItem>)}</SelectContent></Select></div>
             <div className="grid gap-4 sm:grid-cols-2">
               <div className="space-y-2"><Label htmlFor="asset-brand">Brand</Label><Input id="asset-brand" value={form.brand} onChange={(e) => setForm({ ...form, brand: e.target.value })} /></div>
@@ -167,7 +167,7 @@ function AssetsPage() {
             <div className="space-y-2"><Label htmlFor="asset-notes">Notes</Label><Textarea id="asset-notes" rows={3} placeholder="Warranty or identification notes" value={form.notes} onChange={(e) => setForm({ ...form, notes: e.target.value })} /></div>
             <DialogFooter>
               <Button type="button" variant="outline" onClick={() => setOpen(false)}>Cancel</Button>
-              <Button type="submit" disabled={busy || !form.categoryId}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{form.assetId ? "Save changes" : "Add asset"}</Button>
+              <Button type="submit" disabled={busy || !form.categoryId || form.name.trim().length < 2}>{busy ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}{form.assetId ? "Save changes" : "Add asset"}</Button>
             </DialogFooter>
           </form>
         </DialogContent>

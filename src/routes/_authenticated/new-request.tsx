@@ -1,5 +1,5 @@
 import { createFileRoute, useNavigate } from "@tanstack/react-router";
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useSuspenseQuery } from "@tanstack/react-query";
 import { queryOptions } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
@@ -72,15 +72,38 @@ function NewRequestPage() {
     priority: "medium",
   });
 
+  const previewsRef = useRef<Set<string>>(new Set());
+
+  useEffect(() => {
+    const previews = previewsRef.current;
+    return () => {
+      for (const url of previews) URL.revokeObjectURL(url);
+      previews.clear();
+    };
+  }, []);
+
   const handleImageChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     if (!e.target.files) return;
     const files = Array.from(e.target.files);
-    const newImages = files.map((file) => ({ file, preview: URL.createObjectURL(file) }));
-    setImages((prev) => [...prev, ...newImages].slice(0, 4));
+    const remaining = Math.max(0, 4 - images.length);
+    const newImages = files.slice(0, remaining).map((file) => {
+      const preview = URL.createObjectURL(file);
+      previewsRef.current.add(preview);
+      return { file, preview };
+    });
+    if (newImages.length > 0) setImages((prev) => [...prev, ...newImages]);
+    e.target.value = "";
   };
 
   const removeImage = (index: number) => {
-    setImages((prev) => prev.filter((_, i) => i !== index));
+    setImages((prev) => {
+      const target = prev[index];
+      if (target) {
+        URL.revokeObjectURL(target.preview);
+        previewsRef.current.delete(target.preview);
+      }
+      return prev.filter((_, i) => i !== index);
+    });
   };
 
   const handleSubmit = async (e: React.FormEvent) => {
@@ -379,7 +402,8 @@ function NewRequestPage() {
                         <button
                           type="button"
                           onClick={() => removeImage(i)}
-                          className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white"
+                          aria-label="Remove image"
+                          className="absolute right-1 top-1 rounded-full bg-black/60 p-1 text-white transition-transform hover:scale-110 active:scale-95"
                         >
                           <X className="h-3 w-3" />
                         </button>

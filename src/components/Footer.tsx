@@ -22,8 +22,8 @@ export function Footer() {
       <div className="mx-auto max-w-7xl px-4 py-12 sm:px-6 lg:px-8">
         <div className="grid gap-8 md:grid-cols-2 lg:grid-cols-5">
           <div className="lg:col-span-2">
-            <Link to="/" className="flex items-center gap-2">
-              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground">
+            <Link to="/" className="group inline-flex items-center gap-2 transition-opacity hover:opacity-90">
+              <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform duration-200 group-hover:scale-105">
                 <Wrench className="h-5 w-5" />
               </div>
               <span className="text-xl font-semibold tracking-tight">FixNear India</span>
@@ -52,7 +52,10 @@ export function Footer() {
             <ul className="mt-4 space-y-2">
               {footerLinks.company.map((link) => (
                 <li key={link.to}>
-                  <Link to={link.to} className="text-sm text-muted-foreground hover:text-foreground">
+                  <Link
+                    to={link.to}
+                    className="inline-block text-sm text-muted-foreground transition-all duration-200 hover:translate-x-0.5 hover:text-foreground"
+                  >
                     {link.label}
                   </Link>
                 </li>
@@ -65,7 +68,10 @@ export function Footer() {
             <ul className="mt-4 space-y-2">
               {footerLinks.legal.map((link) => (
                 <li key={link.to}>
-                  <Link to={link.to} className="text-sm text-muted-foreground hover:text-foreground">
+                  <Link
+                    to={link.to}
+                    className="inline-block text-sm text-muted-foreground transition-all duration-200 hover:translate-x-0.5 hover:text-foreground"
+                  >
                     {link.label}
                   </Link>
                 </li>
@@ -78,7 +84,10 @@ export function Footer() {
             <ul className="mt-4 space-y-2">
               {footerLinks.technicians.map((link) => (
                 <li key={link.to}>
-                  <Link to={link.to} className="text-sm text-muted-foreground hover:text-foreground">
+                  <Link
+                    to={link.to}
+                    className="inline-block text-sm text-muted-foreground transition-all duration-200 hover:translate-x-0.5 hover:text-foreground"
+                  >
                     {link.label}
                   </Link>
                 </li>

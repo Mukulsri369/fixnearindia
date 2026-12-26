@@ -144,8 +144,8 @@ function HomePage() {
             </p>
             <div className="mt-8 flex flex-wrap items-center gap-3">
               <Link to={isAuthenticated ? "/new-request" : "/auth"}>
-                <Button size="lg" className="gap-2 font-medium">
-                  Book a Repair <ArrowRight className="h-4 w-4" />
+                <Button size="lg" className="group gap-2 font-medium">
+                  Book a Repair <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                 </Button>
               </Link>
               <Link to="/register-technician">
@@ -176,15 +176,15 @@ function HomePage() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="relative"
           >
-            <div className="aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
+            <div className="group aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
               <img
                 src="/images/hero-technician.jpg"
                 alt="Professional technician repairing a laptop in a modern Indian electronics repair shop"
-                className="h-full w-full object-cover"
+                className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
                 loading="eager"
               />
             </div>
-            <div className="absolute -bottom-6 -left-6 hidden rounded-2xl border border-border bg-card p-4 shadow-lg lg:block">
+            <div className="animate-float absolute -bottom-6 -left-6 hidden rounded-2xl border border-border bg-card p-4 shadow-lg lg:block">
               <div className="flex items-center gap-3">
                 <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
                   <Star className="h-5 w-5 fill-current" />
@@ -290,8 +290,8 @@ function HomePage() {
               </p>
               <div className="mt-8 flex flex-wrap justify-center gap-3">
                 <Link to={isAuthenticated ? "/new-request" : "/auth"}>
-                  <Button size="lg" variant="secondary" className="gap-2 font-medium">
-                    Get Started <ArrowRight className="h-4 w-4" />
+                  <Button size="lg" variant="secondary" className="group gap-2 font-medium">
+                    Get Started <ArrowRight className="h-4 w-4 transition-transform duration-200 group-hover:translate-x-1" />
                   </Button>
                 </Link>
                 <Link to="/about">

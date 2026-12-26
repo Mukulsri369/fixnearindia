@@ -139,7 +139,10 @@ function BillPage() {
         toast.error("No bill PDF has been generated yet");
         return;
       }
-      window.open(res.url, "_blank", "noopener");
+      const popup = window.open(res.url, "_blank", "noopener");
+      if (!popup) {
+        toast.info("Allow pop-ups to open your GST bill PDF.");
+      }
     } catch (err: any) {
       toast.error(err.message || "Could not open the bill");
     } finally {
@@ -179,8 +182,9 @@ function BillPage() {
       doc.setFontSize(10);
       y += 16;
       if (form.firmAddress) {
-        doc.text(doc.splitTextToSize(form.firmAddress, 300), 40, y);
-        y += 12 * doc.splitTextToSize(form.firmAddress, 300).length;
+        const lines = doc.splitTextToSize(form.firmAddress, 300);
+        doc.text(lines, 40, y);
+        y += 12 * lines.length;
       }
       if (form.firmPhone || form.firmEmail) {
         doc.text([form.firmPhone, form.firmEmail].filter(Boolean).join(" | "), 40, y);
@@ -439,7 +443,7 @@ function BillPage() {
                         value={item.quantity}
                         onChange={(e) =>
                           setItems((list) =>
-                            list.map((it, i) => (i === index ? { ...it, quantity: Number(e.target.value) } : it))
+                            list.map((it, i) => (i === index ? { ...it, quantity: Math.max(0, Number(e.target.value) || 0) } : it))
                           )
                         }
                       />
@@ -452,7 +456,9 @@ function BillPage() {
                         step="0.01"
                         value={item.rate}
                         onChange={(e) =>
-                          setItems((list) => list.map((it, i) => (i === index ? { ...it, rate: Number(e.target.value) } : it)))
+                          setItems((list) =>
+                            list.map((it, i) => (i === index ? { ...it, rate: Math.max(0, Number(e.target.value) || 0) } : it))
+                          )
                         }
                       />
                     </div>
@@ -466,7 +472,7 @@ function BillPage() {
                         value={item.taxRate}
                         onChange={(e) =>
                           setItems((list) =>
-                            list.map((it, i) => (i === index ? { ...it, taxRate: Number(e.target.value) } : it))
+                            list.map((it, i) => (i === index ? { ...it, taxRate: Math.min(28, Math.max(0, Number(e.target.value) || 0)) } : it))
                           )
                         }
                       />

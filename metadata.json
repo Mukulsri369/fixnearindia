@@ -1,0 +1,6 @@
+{
+  "name": "FixNear India",
+  "description": "Electronics and appliance repair marketplace connecting customers in India with verified local technicians for on-demand repairs, GST billing, and Annual Maintenance Contracts (AMCs).",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

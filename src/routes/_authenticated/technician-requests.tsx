@@ -86,7 +86,7 @@ function TechnicianRequestsPage() {
     }
   };
 
-  const assignments: any[] = data.assignments;
+  const assignments: any[] = data?.assignments ?? [];
 
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">

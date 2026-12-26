@@ -1,3 +1,4 @@
+import { GoogleGenAI } from "@google/genai";
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 
@@ -6,45 +7,60 @@ const inputSchema = z.object({
   target: z.enum(["hi"]).default("hi"),
 });
 
+function getGeminiClient() {
+  const apiKey = process.env.GEMINI_API_KEY?.trim();
+  if (!apiKey) return null;
+
+  return new GoogleGenAI({
+    apiKey,
+    httpOptions: { headers: { "User-Agent": "aistudio-build" } },
+  });
+}
+
 export const translateTexts = createServerFn({ method: "POST" })
   .inputValidator((input) => inputSchema.parse(input))
   .handler(async ({ data }) => {
-    const apiKey = process.env.GEMINI_API_KEY;
-    if (!apiKey) return { translations: data.texts };
+    const ai = getGeminiClient();
+    if (!ai) {
+      return { translations: data.texts, skipped: true };
+    }
 
     const prompt = [
       "Translate each string of the JSON array from English to Hindi (Devanagari).",
-      "Rules: keep brand/product names (FixNear India, Aadhaar, PAN, GST, WhatsApp) as-is,",
-      "keep numbers, symbols, emails and currency untouched, keep the same array length and order,",
-      "translate UI labels naturally and concisely.",
-      'Respond ONLY with JSON: {"translations": ["..."]}',
+      "Keep the exact same array length and order.",
       "",
       JSON.stringify(data.texts),
     ].join("\n");
 
-    const response = await fetch(
-      `https://generativelanguage.googleapis.com/v1beta/models/gemini-2.5-flash:generateContent?key=${encodeURIComponent(apiKey)}`,
-      {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify({
-          contents: [{ parts: [{ text: prompt }] }],
-          generationConfig: { responseMimeType: "application/json" },
-        }),
+    const interaction = await ai.interactions.create({
+      model: "gemini-helium",
+      input: prompt,
+      system_instruction:
+        "You are a UI translator for FixNear India. Translate English UI strings naturally and concisely into Hindi (Devanagari). Keep brand and product names (FixNear India, FixNear, Aadhaar, PAN, GST, WhatsApp, AMC, UPI, IFSC) as-is, and keep numbers, symbols, emails, URLs, and currency symbols untouched. Return a JSON object with a 'translations' array matching the exact input array length and order.",
+      generation_config: {
+        thinking_level: "minimal",
       },
-    );
+      store: false,
+      response_format: {
+        type: "text",
+        mime_type: "application/json",
+        schema: {
+          type: "object",
+          properties: {
+            translations: {
+              type: "array",
+              items: { type: "string" },
+              description: "Hindi translations matching the input array order and length.",
+            },
+          },
+          required: ["translations"],
+        },
+      },
+    });
 
-    if (!response.ok) {
-      const detail = await response.text();
-      throw new Error(`Translation failed (${response.status}): ${detail.slice(0, 200)}`);
-    }
-
-    const payload = (await response.json()) as {
-      candidates?: Array<{ content?: { parts?: Array<{ text?: string }> } }>;
-    };
-    const content = payload.candidates?.[0]?.content?.parts?.[0]?.text ?? "{}";
-
+    const content = interaction.output_text?.trim() || "{}";
     let translations: string[] = [];
+
     try {
       const parsed = JSON.parse(content) as { translations?: unknown };
       if (Array.isArray(parsed.translations)) {
@@ -53,11 +69,11 @@ export const translateTexts = createServerFn({ method: "POST" })
         );
       }
     } catch {
-      translations = [];
+      throw new Error("Hindi translation returned an unreadable response. Please try again.");
     }
 
     if (translations.length !== data.texts.length) {
-      translations = data.texts;
+      throw new Error("Hindi translation returned an incomplete result. Please try again.");
     }
 
     return { translations };

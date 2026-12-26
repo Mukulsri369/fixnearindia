@@ -36,18 +36,22 @@ export function NotificationBell() {
   const handleOpenChange = async (nextOpen: boolean) => {
     setOpen(nextOpen);
     if (nextOpen && unread > 0) {
-      await markRead({ data: {} });
-      queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      try {
+        await markRead({ data: {} });
+        await queryClient.invalidateQueries({ queryKey: ["notifications"] });
+      } catch {
+        // Keep popover usable even if marking notifications read temporarily fails.
+      }
     }
   };
 
   return (
     <Popover open={open} onOpenChange={handleOpenChange}>
       <PopoverTrigger asChild>
-        <Button variant="ghost" size="icon" className="relative" aria-label="Notifications">
-          <Bell className="h-5 w-5" />
+        <Button variant="ghost" size="icon" className="group relative" aria-label="Notifications">
+          <Bell className="h-5 w-5 transition-transform duration-200 group-hover:rotate-12 group-hover:scale-105" />
           {unread > 0 && (
-            <span className="absolute right-1 top-1 flex h-4 min-w-4 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
+            <span className="absolute right-1 top-1 flex h-4 min-w-4 animate-in zoom-in-75 items-center justify-center rounded-full bg-primary px-1 text-[10px] font-semibold text-primary-foreground">
               {unread > 9 ? "9+" : unread}
             </span>
           )}
