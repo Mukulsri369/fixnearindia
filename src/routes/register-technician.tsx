@@ -398,7 +398,13 @@ function RegisterTechnicianPage() {
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       toast.success("6-digit verification code sent to your email");
     } catch (err: any) {
-      toast.error(err.message || "Could not send verification code");
+      const code = String(err?.code ?? "").toLowerCase();
+      const msg = String(err?.message ?? "").toLowerCase();
+      if (code === "over_email_send_rate_limit" || err?.status === 429 || msg.includes("rate limit")) {
+        toast.error("Too many verification emails requested. Please wait a few minutes and try again.");
+      } else {
+        toast.error(err?.message || "Could not send verification code");
+      }
     } finally {
       setOtpBusy(false);
     }

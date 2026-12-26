@@ -427,6 +427,8 @@ export const HI_DICTIONARY: Record<string, string> = {
   "Verification code": "सत्यापन कोड",
   "Verify & continue": "सत्यापित करें और आगे बढ़ें",
   "Resend OTP": "OTP दोबारा भेजें",
+  "Too many verification emails requested. Please wait a few minutes and try again.":
+    "बहुत अधिक सत्यापन ईमेल भेजे गए हैं। कृपया कुछ मिनट प्रतीक्षा करें और फिर प्रयास करें।",
   "Want to offer repair services?": "रिपेयर सेवाएँ देना चाहते हैं?",
   "Google": "Google",
 
