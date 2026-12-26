@@ -28,6 +28,45 @@ function createSupabaseFetch(supabaseKey: string): typeof fetch {
 }
 
 
+function createUnconfiguredSupabaseClient(): ReturnType<typeof createClient<Database>> {
+  const notConfiguredError = {
+    name: 'SupabaseNotConfiguredError',
+    message: 'Supabase is not configured. Add SUPABASE_URL and SUPABASE_PUBLISHABLE_KEY (and VITE_ equivalents) to connect a database.',
+  };
+
+  const authStub = {
+    getUser: async () => ({ data: { user: null }, error: null }),
+    getSession: async () => ({ data: { session: null }, error: null }),
+    onAuthStateChange: () => ({
+      data: {
+        subscription: {
+          id: 'noop',
+          callback: () => {},
+          unsubscribe: () => {},
+        },
+      },
+    }),
+    signUp: async () => ({ data: { user: null, session: null }, error: notConfiguredError }),
+    signInWithPassword: async () => ({ data: { user: null, session: null }, error: notConfiguredError }),
+    signOut: async () => ({ error: null }),
+    resetPasswordForEmail: async () => ({ data: {}, error: notConfiguredError }),
+    updateUser: async () => ({ data: { user: null }, error: notConfiguredError }),
+    setSession: async () => ({ data: { user: null, session: null }, error: notConfiguredError }),
+  };
+
+  return {
+    auth: authStub,
+    from: () => {
+      throw new Error(notConfiguredError.message);
+    },
+    storage: {
+      from: () => {
+        throw new Error(notConfiguredError.message);
+      },
+    },
+  } as unknown as ReturnType<typeof createClient<Database>>;
+}
+
 function createSupabaseClient() {
   // Use import.meta.env for client-side (Vite build-time replacement)
   // Fall back to process.env for SSR (server-side rendering)
@@ -39,9 +78,8 @@ function createSupabaseClient() {
       ...(!SUPABASE_URL ? ['SUPABASE_URL'] : []),
       ...(!SUPABASE_PUBLISHABLE_KEY ? ['SUPABASE_PUBLISHABLE_KEY'] : []),
     ];
-    const message = `Missing Supabase environment variable(s): ${missing.join(', ')}. Connect Supabase in Lovable Cloud.`;
-    console.error(`[Supabase] ${message}`);
-    throw new Error(message);
+    console.warn(`[Supabase] Missing environment variable(s): ${missing.join(', ')}. Running in unconfigured preview mode.`);
+    return createUnconfiguredSupabaseClient();
   }
 
   return createClient<Database>(SUPABASE_URL, SUPABASE_PUBLISHABLE_KEY, {

@@ -3,8 +3,13 @@ import { createClient } from "@supabase/supabase-js";
 import type { Database } from "@/integrations/supabase/types";
 
 export const getCategories = createServerFn({ method: "GET" }).handler(async () => {
-  const key = process.env.SUPABASE_PUBLISHABLE_KEY!;
-  const supabasePublic = createClient<Database>(process.env.SUPABASE_URL!, key, {
+  const url = process.env.SUPABASE_URL || process.env.VITE_SUPABASE_URL;
+  const key = process.env.SUPABASE_PUBLISHABLE_KEY || process.env.VITE_SUPABASE_PUBLISHABLE_KEY;
+  if (!url || !key) {
+    console.warn("[Supabase] Missing SUPABASE_URL or SUPABASE_PUBLISHABLE_KEY; returning empty categories.");
+    return [];
+  }
+  const supabasePublic = createClient<Database>(url, key, {
     auth: {
       storage: undefined,
       persistSession: false,
