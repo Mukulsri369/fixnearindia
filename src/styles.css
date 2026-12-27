@@ -57,86 +57,153 @@
 :root {
   --radius: 0.75rem;
 
-  --font-sans: "Inter", "ui-sans-serif", "system-ui", sans-serif;
-  --font-display: "Inter", "ui-sans-serif", "system-ui", sans-serif;
+  --font-sans: "Plus Jakarta Sans", "Inter", "ui-sans-serif", "system-ui", sans-serif;
+  --font-display: "Plus Jakarta Sans", "Inter", "ui-sans-serif", "system-ui", sans-serif;
 
-  --background: oklch(0.985 0.005 100);
-  --foreground: oklch(0.18 0.03 280);
+  /* Crisp winter pearl canvas preserving FixNear India's blue & teal identity */
+  --background: oklch(0.972 0.011 245);
+  --foreground: oklch(0.175 0.032 272);
   --card: oklch(1 0 0);
-  --card-foreground: oklch(0.18 0.03 280);
+  --card-foreground: oklch(0.175 0.032 272);
   --popover: oklch(1 0 0);
-  --popover-foreground: oklch(0.18 0.03 280);
+  --popover-foreground: oklch(0.175 0.032 272);
 
   --primary: oklch(0.55 0.18 255);
-  --primary-foreground: oklch(0.985 0.005 100);
-  --secondary: oklch(0.94 0.02 255);
-  --secondary-foreground: oklch(0.3 0.06 255);
-  --muted: oklch(0.945 0.014 260);
-  --muted-foreground: oklch(0.42 0.045 280);
-  --accent: oklch(0.92 0.04 170);
-  --accent-foreground: oklch(0.2 0.08 170);
+  --primary-foreground: oklch(0.99 0.004 240);
+  --secondary: oklch(0.935 0.025 250);
+  --secondary-foreground: oklch(0.27 0.07 255);
+  --muted: oklch(0.935 0.018 250);
+  --muted-foreground: oklch(0.39 0.04 268);
+  --accent: oklch(0.92 0.04 175);
+  --accent-foreground: oklch(0.21 0.08 175);
   --destructive: oklch(0.55 0.22 25);
-  --destructive-foreground: oklch(0.985 0.005 100);
+  --destructive-foreground: oklch(0.99 0.004 240);
 
-  --border: oklch(0.86 0.015 260);
-  --input: oklch(0.86 0.015 260);
+  --border: oklch(0.84 0.022 252 / 78%);
+  --input: oklch(0.82 0.026 252 / 80%);
   --ring: oklch(0.55 0.18 255);
 
-  --success: oklch(0.65 0.16 145);
-  --success-foreground: oklch(0.985 0.005 100);
-  --warning: oklch(0.78 0.14 85);
-  --warning-foreground: oklch(0.25 0.06 85);
+  --success: oklch(0.62 0.16 148);
+  --success-foreground: oklch(0.99 0.004 240);
+  --warning: oklch(0.76 0.14 82);
+  --warning-foreground: oklch(0.24 0.06 82);
 
   --chart-1: oklch(0.55 0.18 255);
-  --chart-2: oklch(0.65 0.16 145);
-  --chart-3: oklch(0.78 0.14 85);
+  --chart-2: oklch(0.62 0.16 148);
+  --chart-3: oklch(0.76 0.14 82);
   --chart-4: oklch(0.6 0.18 190);
   --chart-5: oklch(0.55 0.22 25);
 
-  --hero-gradient-start: oklch(0.92 0.06 255);
-  --hero-gradient-end: oklch(0.96 0.04 170);
-  --glass: oklch(1 0 0 / 70%);
-  --glass-border: oklch(1 0 0 / 20%);
+  --hero-gradient-start: oklch(0.91 0.065 252);
+  --hero-gradient-end: oklch(0.955 0.042 180);
+
+  /* Winter Liquid Glass tokens (Light) */
+  --glass: oklch(0.995 0.006 245 / 66%);
+  --glass-strong: oklch(0.998 0.004 245 / 82%);
+  --glass-card-bg: linear-gradient(
+    145deg,
+    oklch(1 0 0 / 74%) 0%,
+    oklch(0.975 0.014 245 / 58%) 100%
+  );
+  --glass-overlay-bg: linear-gradient(
+    160deg,
+    oklch(1 0 0 / 90%) 0%,
+    oklch(0.97 0.016 248 / 82%) 100%
+  );
+  --glass-input-bg: oklch(1 0 0 / 62%);
+  --glass-border: oklch(1 0 0 / 72%);
+  --glass-outline: oklch(0.74 0.04 252 / 36%);
+  --glass-specular: oklch(1 0 0 / 88%);
+  --glass-shadow:
+    0 1px 2px oklch(0.32 0.05 255 / 6%),
+    0 12px 32px -18px oklch(0.3 0.08 255 / 20%),
+    inset 0 1px 0 oklch(1 0 0 / 88%);
+  --glass-shadow-hover:
+    0 2px 6px oklch(0.32 0.06 255 / 8%),
+    0 20px 42px -18px oklch(0.36 0.11 255 / 26%),
+    inset 0 1px 0 oklch(1 0 0 / 95%);
+  --glass-shadow-overlay:
+    0 4px 14px oklch(0.25 0.06 255 / 10%),
+    0 28px 64px -20px oklch(0.24 0.09 255 / 28%),
+    inset 0 1px 0 oklch(1 0 0 / 92%);
+
+  /* Atmospheric winter sky mesh */
+  --winter-orb-1: oklch(0.84 0.085 250 / 48%);
+  --winter-orb-2: oklch(0.88 0.065 190 / 42%);
+  --winter-orb-3: oklch(0.92 0.045 230 / 55%);
 }
 
 .dark {
-  --background: oklch(0.14 0.03 280);
-  --foreground: oklch(0.97 0.015 100);
-  --card: oklch(0.19 0.032 280);
-  --card-foreground: oklch(0.97 0.015 100);
-  --popover: oklch(0.19 0.032 280);
-  --popover-foreground: oklch(0.97 0.015 100);
+  /* Deep glacial twilight canvas preserving FixNear India's blue & teal identity */
+  --background: oklch(0.145 0.032 268);
+  --foreground: oklch(0.975 0.012 240);
+  --card: oklch(0.205 0.036 266);
+  --card-foreground: oklch(0.975 0.012 240);
+  --popover: oklch(0.195 0.036 266);
+  --popover-foreground: oklch(0.975 0.012 240);
 
   --primary: oklch(0.65 0.18 255);
-  --primary-foreground: oklch(0.985 0.005 100);
-  --secondary: oklch(0.26 0.04 255);
-  --secondary-foreground: oklch(0.94 0.025 100);
-  --muted: oklch(0.24 0.036 280);
-  --muted-foreground: oklch(0.76 0.035 100);
-  --accent: oklch(0.26 0.06 170);
-  --accent-foreground: oklch(0.94 0.035 170);
+  --primary-foreground: oklch(0.99 0.005 240);
+  --secondary: oklch(0.27 0.044 256);
+  --secondary-foreground: oklch(0.95 0.02 245);
+  --muted: oklch(0.245 0.036 264);
+  --muted-foreground: oklch(0.79 0.026 245);
+  --accent: oklch(0.27 0.055 182);
+  --accent-foreground: oklch(0.95 0.028 182);
   --destructive: oklch(0.65 0.22 25);
-  --destructive-foreground: oklch(0.985 0.005 100);
+  --destructive-foreground: oklch(0.99 0.005 240);
 
-  --border: oklch(1 0 0 / 14%);
-  --input: oklch(1 0 0 / 18%);
-  --ring: oklch(0.65 0.18 255);
+  --border: oklch(0.95 0.02 240 / 15%);
+  --input: oklch(0.95 0.02 240 / 18%);
+  --ring: oklch(0.67 0.18 252);
 
-  --success: oklch(0.65 0.16 145);
-  --success-foreground: oklch(0.985 0.005 100);
-  --warning: oklch(0.78 0.14 85);
-  --warning-foreground: oklch(0.18 0.05 85);
+  --success: oklch(0.65 0.16 148);
+  --success-foreground: oklch(0.99 0.005 240);
+  --warning: oklch(0.78 0.14 82);
+  --warning-foreground: oklch(0.18 0.05 82);
 
   --chart-1: oklch(0.65 0.18 255);
-  --chart-2: oklch(0.65 0.16 145);
-  --chart-3: oklch(0.78 0.14 85);
+  --chart-2: oklch(0.65 0.16 148);
+  --chart-3: oklch(0.78 0.14 82);
   --chart-4: oklch(0.6 0.18 190);
   --chart-5: oklch(0.65 0.22 25);
 
-  --hero-gradient-start: oklch(0.25 0.08 255);
-  --hero-gradient-end: oklch(0.2 0.06 170);
-  --glass: oklch(0.25 0.04 280 / 60%);
-  --glass-border: oklch(1 0 0 / 10%);
+  --hero-gradient-start: oklch(0.26 0.085 255);
+  --hero-gradient-end: oklch(0.21 0.06 185);
+
+  /* Winter Liquid Glass tokens (Dark) */
+  --glass: oklch(0.185 0.036 266 / 62%);
+  --glass-strong: oklch(0.195 0.038 266 / 82%);
+  --glass-card-bg: linear-gradient(
+    145deg,
+    oklch(0.25 0.038 264 / 58%) 0%,
+    oklch(0.19 0.032 268 / 48%) 100%
+  );
+  --glass-overlay-bg: linear-gradient(
+    160deg,
+    oklch(0.235 0.04 264 / 88%) 0%,
+    oklch(0.175 0.034 268 / 84%) 100%
+  );
+  --glass-input-bg: oklch(0.14 0.03 268 / 55%);
+  --glass-border: oklch(0.96 0.02 240 / 16%);
+  --glass-outline: oklch(0.96 0.02 240 / 12%);
+  --glass-specular: oklch(0.98 0.02 240 / 22%);
+  --glass-shadow:
+    0 1px 2px oklch(0 0 0 / 38%),
+    0 14px 36px -18px oklch(0 0 0 / 62%),
+    inset 0 1px 0 oklch(0.98 0.02 240 / 14%);
+  --glass-shadow-hover:
+    0 2px 8px oklch(0 0 0 / 42%),
+    0 22px 46px -18px oklch(0.12 0.08 255 / 72%),
+    inset 0 1px 0 oklch(0.98 0.02 240 / 24%);
+  --glass-shadow-overlay:
+    0 6px 18px oklch(0 0 0 / 45%),
+    0 32px 72px -20px oklch(0 0 0 / 75%),
+    inset 0 1px 0 oklch(0.98 0.02 240 / 18%);
+
+  --winter-orb-1: oklch(0.42 0.14 256 / 28%);
+  --winter-orb-2: oklch(0.38 0.11 190 / 22%);
+  --winter-orb-3: oklch(0.34 0.08 235 / 26%);
 }
 
 @layer base {
@@ -149,36 +216,181 @@
   }
 
   body {
+    position: relative;
+    min-height: 100vh;
     background-color: var(--color-background);
     color: var(--color-foreground);
     font-family: var(--font-sans);
     -webkit-font-smoothing: antialiased;
     -moz-osx-font-smoothing: grayscale;
+    overflow-x: clip;
   }
 
-  h1, h2, h3, h4, h5, h6 {
+  /* Fixed ambient winter frost backdrop so liquid glass panels refract real tonal depth */
+  body::before {
+    content: "";
+    position: fixed;
+    inset: 0;
+    z-index: -1;
+    pointer-events: none;
+    background-image:
+      radial-gradient(65rem 40rem at 8% -6%, var(--winter-orb-1), transparent 62%),
+      radial-gradient(58rem 38rem at 94% 4%, var(--winter-orb-2), transparent 60%),
+      radial-gradient(52rem 36rem at 52% 96%, var(--winter-orb-3), transparent 64%);
+    background-repeat: no-repeat;
+  }
+
+  h1,
+  h2,
+  h3,
+  h4,
+  h5,
+  h6 {
     font-family: var(--font-display);
-    font-weight: 600;
-    letter-spacing: -0.025em;
+    font-weight: 700;
+    letter-spacing: -0.028em;
   }
 }
 
 @layer utilities {
+  /* Liquid glass header bar */
   .glass {
-    background-color: var(--color-glass);
-    backdrop-filter: blur(16px);
-    -webkit-backdrop-filter: blur(16px);
-    border: 1px solid var(--color-glass-border);
+    background-color: var(--glass);
+    backdrop-filter: blur(22px) saturate(185%);
+    -webkit-backdrop-filter: blur(22px) saturate(185%);
+    border-bottom: 1px solid var(--glass-outline);
+    box-shadow:
+      0 1px 0 oklch(1 0 0 / 45%) inset,
+      0 10px 30px -22px oklch(0.26 0.07 255 / 28%);
   }
 
+  .dark .glass {
+    box-shadow:
+      0 1px 0 oklch(0.98 0.02 240 / 12%) inset,
+      0 12px 32px -20px oklch(0 0 0 / 68%);
+  }
+
+  /* Primary frosted liquid glass surface for cards & content panels */
+  .glass-card {
+    background: var(--glass-card-bg);
+    backdrop-filter: blur(18px) saturate(170%);
+    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    border: 1px solid var(--glass-outline);
+    box-shadow: var(--glass-shadow);
+  }
+
+  /* Higher-opacity frosted glass for modals, sheets, drawers, popovers & menus */
+  .glass-overlay {
+    background: var(--glass-overlay-bg);
+    backdrop-filter: blur(26px) saturate(185%);
+    -webkit-backdrop-filter: blur(26px) saturate(185%);
+    border: 1px solid var(--glass-outline);
+    box-shadow: var(--glass-shadow-overlay);
+  }
+
+  /* Recessed translucent glass surface for form controls */
+  .glass-input {
+    background-color: var(--glass-input-bg);
+    backdrop-filter: blur(12px) saturate(150%);
+    -webkit-backdrop-filter: blur(12px) saturate(150%);
+    border-color: var(--glass-outline);
+    box-shadow: inset 0 1px 2px oklch(0.25 0.05 255 / 6%);
+  }
+
+  .dark .glass-input {
+    box-shadow: inset 0 1px 2px oklch(0 0 0 / 28%);
+  }
+
+  /* Subtle frosted pill/chip surface */
+  .glass-pill {
+    background: var(--glass-card-bg);
+    backdrop-filter: blur(14px) saturate(170%);
+    -webkit-backdrop-filter: blur(14px) saturate(170%);
+    border: 1px solid var(--glass-outline);
+    box-shadow:
+      0 2px 10px -4px oklch(0.28 0.08 255 / 16%),
+      inset 0 1px 0 var(--glass-specular);
+  }
+
+  /* Frosted footer band */
+  .glass-footer {
+    background: linear-gradient(
+      180deg,
+      oklch(0.99 0.008 245 / 54%) 0%,
+      oklch(0.96 0.016 248 / 70%) 100%
+    );
+    backdrop-filter: blur(20px) saturate(170%);
+    -webkit-backdrop-filter: blur(20px) saturate(170%);
+    border-top: 1px solid var(--glass-outline);
+    box-shadow: inset 0 1px 0 var(--glass-specular);
+  }
+
+  .dark .glass-footer {
+    background: linear-gradient(
+      180deg,
+      oklch(0.18 0.036 266 / 52%) 0%,
+      oklch(0.145 0.034 268 / 72%) 100%
+    );
+  }
+
+  /* Elevated surface alias synced with Liquid Glass */
   .surface-elevated {
-    background-color: var(--color-card);
-    border: 1px solid var(--color-border);
-    box-shadow: 0 1px 2px oklch(0 0 0 / 5%), 0 8px 24px -16px oklch(0 0 0 / 14%);
+    background: var(--glass-card-bg);
+    backdrop-filter: blur(20px) saturate(175%);
+    -webkit-backdrop-filter: blur(20px) saturate(175%);
+    border: 1px solid var(--glass-outline);
+    box-shadow: var(--glass-shadow);
   }
 
   .dark .surface-elevated {
-    box-shadow: 0 1px 2px oklch(0 0 0 / 35%), 0 12px 28px -18px oklch(0 0 0 / 55%);
+    box-shadow: var(--glass-shadow);
+  }
+
+  /* Brand logo squircle with liquid glass gradient & specular hover sheen */
+  .brand-badge {
+    background: linear-gradient(
+      140deg,
+      oklch(0.6 0.19 252) 0%,
+      var(--color-primary) 52%,
+      oklch(0.49 0.16 225) 100%
+    );
+    border: 1px solid oklch(1 0 0 / 34%);
+    box-shadow:
+      0 6px 16px -6px color-mix(in oklch, var(--color-primary) 55%, transparent),
+      inset 0 1px 0 oklch(1 0 0 / 52%),
+      inset 0 -1px 0 oklch(0 0 0 / 16%);
+  }
+
+  .brand-badge-sheen {
+    background: linear-gradient(
+      115deg,
+      transparent 28%,
+      oklch(1 0 0 / 34%) 48%,
+      transparent 68%
+    );
+    transform: translateX(-110%);
+    transition: transform 600ms cubic-bezier(0.22, 1, 0.36, 1);
+  }
+
+  .group:hover .brand-badge-sheen {
+    transform: translateX(110%);
+  }
+
+  .brand-wordmark-accent {
+    color: var(--color-primary);
+  }
+
+  /* Hero & CTA winter glass treatments */
+  .winter-cta {
+    background: linear-gradient(
+      135deg,
+      color-mix(in oklch, var(--color-primary) 90%, oklch(0.46 0.14 235)) 0%,
+      color-mix(in oklch, var(--color-primary) 82%, oklch(0.48 0.14 195)) 100%
+    );
+    border: 1px solid oklch(1 0 0 / 26%);
+    box-shadow:
+      0 24px 60px -24px color-mix(in oklch, var(--color-primary) 55%, transparent),
+      inset 0 1px 0 oklch(1 0 0 / 38%);
   }
 
   .text-balance {
@@ -186,11 +398,19 @@
   }
 
   .gradient-hero {
-    background: linear-gradient(135deg, var(--color-hero-gradient-start) 0%, var(--color-hero-gradient-end) 100%);
+    background: linear-gradient(
+      135deg,
+      var(--color-hero-gradient-start) 0%,
+      var(--color-hero-gradient-end) 100%
+    );
   }
 
   .gradient-text {
-    background: linear-gradient(135deg, var(--color-primary) 0%, var(--color-accent-foreground) 100%);
+    background: linear-gradient(
+      135deg,
+      var(--color-primary) 0%,
+      var(--color-accent-foreground) 100%
+    );
     -webkit-background-clip: text;
     -webkit-text-fill-color: transparent;
     background-clip: text;
@@ -213,15 +433,16 @@
   }
 
   .card-interactive {
-    transition: transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
+    transition:
+      transform 200ms cubic-bezier(0.22, 1, 0.36, 1),
       box-shadow 200ms cubic-bezier(0.22, 1, 0.36, 1),
       border-color 200ms ease;
   }
 
   .card-interactive:hover {
     transform: translateY(-2px);
-    box-shadow: 0 10px 24px -12px oklch(0 0 0 / 16%);
-    border-color: color-mix(in oklch, var(--color-primary) 30%, var(--color-border));
+    box-shadow: var(--glass-shadow-hover);
+    border-color: color-mix(in oklch, var(--color-primary) 38%, var(--glass-outline));
   }
 
   .nav-link-underline {
@@ -279,7 +500,8 @@
 }
 
 @keyframes float {
-  0%, 100% {
+  0%,
+  100% {
     transform: translateY(0px);
   }
   50% {
@@ -292,11 +514,12 @@
     scroll-behavior: auto;
   }
 
-  *, *::before, *::after {
+  *,
+  *::before,
+  *::after {
     animation-duration: 0.01ms !important;
     animation-iteration-count: 1 !important;
     transition-duration: 0.01ms !important;
     scroll-behavior: auto !important;
   }
 }
-

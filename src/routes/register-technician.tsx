@@ -899,7 +899,7 @@ function RegisterTechnicianPage() {
                   </div>
 
                   {!isAuthenticated ? (
-                    <div className="space-y-4 rounded-xl border border-border bg-card p-4">
+                    <div className="glass-card space-y-4 rounded-xl p-4">
                       {!otpSent ? (
                         <div className="flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
                           <div>

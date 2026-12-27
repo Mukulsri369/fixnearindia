@@ -305,16 +305,16 @@ function AuthPage() {
               </TabsList>
 
               <TabsContent value="login" className="mt-6 space-y-5">
-                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-muted p-1">
+                <div className="grid grid-cols-2 gap-1.5 rounded-xl border border-border/60 bg-muted/55 p-1 backdrop-blur-md">
                   <button
                     type="button"
                     onClick={() => {
                       setLoginMethod("otp");
                       setLoginOtpSent(false);
                     }}
-                    className={`rounded-md px-3 py-2 text-xs font-medium transition-all sm:text-sm ${
+                    className={`rounded-lg px-3 py-2 text-xs font-medium transition-all sm:text-sm ${
                       loginMethod === "otp"
-                        ? "bg-card text-foreground shadow-sm"
+                        ? "bg-card/90 text-foreground shadow-sm ring-1 ring-white/40 dark:ring-white/12"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -323,9 +323,9 @@ function AuthPage() {
                   <button
                     type="button"
                     onClick={() => setLoginMethod("password")}
-                    className={`rounded-md px-3 py-2 text-xs font-medium transition-all sm:text-sm ${
+                    className={`rounded-lg px-3 py-2 text-xs font-medium transition-all sm:text-sm ${
                       loginMethod === "password"
-                        ? "bg-card text-foreground shadow-sm"
+                        ? "bg-card/90 text-foreground shadow-sm ring-1 ring-white/40 dark:ring-white/12"
                         : "text-muted-foreground hover:text-foreground"
                     }`}
                   >
@@ -473,9 +473,9 @@ function AuthPage() {
                     <button
                       type="button"
                       onClick={() => setSignupStep("customer-email")}
-                      className="card-interactive group flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left"
+                      className="glass-card card-interactive group flex flex-col items-start rounded-2xl p-5 text-left"
                     >
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-secondary text-secondary-foreground transition-all duration-200 group-hover:scale-105 group-hover:bg-primary group-hover:text-primary-foreground">
+                      <div className="flex h-11 w-11 items-center justify-center rounded-xl border border-border/50 bg-secondary/80 text-secondary-foreground transition-all duration-200 group-hover:scale-105 group-hover:bg-primary group-hover:text-primary-foreground">
                         <User className="h-5 w-5" />
                       </div>
                       <p className="mt-4 text-base font-semibold">I'm a Customer</p>
@@ -489,9 +489,9 @@ function AuthPage() {
 
                     <Link
                       to="/register-technician"
-                      className="card-interactive group flex flex-col items-start rounded-xl border border-border bg-card p-5 text-left"
+                      className="glass-card card-interactive group flex flex-col items-start rounded-2xl p-5 text-left"
                     >
-                      <div className="flex h-11 w-11 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform duration-200 group-hover:scale-105">
+                      <div className="brand-badge flex h-11 w-11 items-center justify-center rounded-xl text-primary-foreground transition-transform duration-200 group-hover:scale-105">
                         <Wrench className="h-5 w-5" />
                       </div>
                       <p className="mt-4 text-base font-semibold">I'm a Technician</p>
@@ -594,13 +594,10 @@ function AuthPage() {
               </TabsContent>
             </Tabs>
 
-            <div className="relative my-6">
-              <div className="absolute inset-0 flex items-center">
-                <span className="w-full border-t border-border" />
-              </div>
-              <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2.5 text-muted-foreground">Or continue with</span>
-              </div>
+            <div className="my-6 flex items-center gap-3 text-xs uppercase text-muted-foreground">
+              <span className="h-px flex-1 bg-border/80" />
+              <span className="shrink-0">Or continue with</span>
+              <span className="h-px flex-1 bg-border/80" />
             </div>
 
             <Button

@@ -60,7 +60,7 @@ function AboutPage() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.5 }}
-            className="rounded-3xl bg-muted/50 p-8"
+            className="glass-card card-interactive rounded-3xl p-8"
           >
             <h2 className="text-2xl font-semibold">For Customers</h2>
             <p className="mt-4 text-muted-foreground">
@@ -72,7 +72,7 @@ function AboutPage() {
             whileInView={{ opacity: 1, x: 0 }}
             viewport={{ once: true }}
             transition={{ duration: 0.5 }}
-            className="rounded-3xl bg-muted/50 p-8"
+            className="glass-card card-interactive rounded-3xl p-8"
           >
             <h2 className="text-2xl font-semibold">For Technicians</h2>
             <p className="mt-4 text-muted-foreground">

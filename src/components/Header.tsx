@@ -1,7 +1,9 @@
 import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
 import { Menu, Wrench, User, LogOut, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
+import { SnowToggle } from "./SnowToggle";
 import { LanguageToggle } from "./LanguageToggle";
+import { BrandMark } from "./BrandMark";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
@@ -51,25 +53,25 @@ export function Header() {
   };
 
   return (
-    <header className="fixed top-0 left-0 right-0 z-50 glass">
-      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between px-4 sm:px-6 lg:px-8">
-        <Link to="/" className="group flex items-center gap-2 transition-opacity hover:opacity-90">
-          <div className="flex h-9 w-9 items-center justify-center rounded-xl bg-primary text-primary-foreground transition-transform duration-200 group-hover:scale-105">
-            <Wrench className="h-5 w-5" />
-          </div>
-          <span className="text-xl font-semibold tracking-tight">FixNear</span>
-          <span className="hidden text-sm font-medium text-muted-foreground sm:inline">India</span>
+    <header className="glass fixed top-0 left-0 right-0 z-50">
+      <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-4 px-4 sm:px-6 lg:px-8">
+        <Link
+          to="/"
+          aria-label="FixNear India home"
+          className="group inline-flex shrink-0 items-center transition-opacity hover:opacity-95 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring rounded-xl"
+        >
+          <BrandMark />
         </Link>
 
-        <nav className="hidden items-center gap-1 md:flex">
+        <nav className="hidden items-center gap-1 md:flex" aria-label="Primary navigation">
           {navLinks.map((link) => (
             <Link
               key={link.to}
               to={link.to}
-              className={`rounded-lg px-3 py-2 text-sm font-medium transition-colors duration-200 ${
+              className={`whitespace-nowrap shrink-0 rounded-lg px-3.5 py-2 text-sm font-medium transition-all duration-200 ${
                 isActive(link.to)
-                  ? "bg-secondary text-secondary-foreground"
-                  : "nav-link-underline text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                  ? "glass-pill text-foreground"
+                  : "nav-link-underline text-muted-foreground hover:bg-primary/8 hover:text-foreground"
               }`}
             >
               {link.label}
@@ -77,51 +79,58 @@ export function Header() {
           ))}
         </nav>
 
-        <div className="flex items-center gap-2">
+        <div className="flex shrink-0 items-center gap-1.5 sm:gap-2">
           {isAuthenticated ? <NotificationBell /> : null}
           <LanguageToggle />
+          <SnowToggle className="hidden sm:inline-flex" />
           <ThemeToggle />
           <div className="hidden items-center gap-2 md:flex">
             {isLoading ? null : isAuthenticated ? (
               <>
                 {isStaff ? (
                   <Link to="/admin">
-                    <Button variant="ghost" className="gap-2 font-medium">
+                    <Button variant="ghost" className="gap-2 whitespace-nowrap font-medium">
                       <ShieldCheck className="h-4 w-4" />
                       {roleData?.isAdmin ? "Admin" : "Sub-Admin"}
                     </Button>
                   </Link>
                 ) : isApprovedTech ? (
                   <Link to="/available-jobs">
-                    <Button variant="ghost" className="gap-2 font-medium">
+                    <Button variant="ghost" className="gap-2 whitespace-nowrap font-medium">
                       <Wrench className="h-4 w-4" /> Jobs
                     </Button>
                   </Link>
                 ) : isPendingTech ? (
                   <Link to="/register-technician">
-                    <Button variant="ghost" className="gap-2 font-medium">
+                    <Button variant="ghost" className="gap-2 whitespace-nowrap font-medium">
                       <Wrench className="h-4 w-4" /> Verification
                     </Button>
                   </Link>
                 ) : null}
                 <Link to="/dashboard">
-                  <Button variant="ghost" className="gap-2 font-medium">
+                  <Button variant="ghost" className="gap-2 whitespace-nowrap font-medium">
                     <User className="h-4 w-4" /> Dashboard
                   </Button>
                 </Link>
-                <Button variant="ghost" className="gap-2 font-medium" onClick={handleSignOut}>
+                <Button
+                  variant="ghost"
+                  className="gap-2 whitespace-nowrap font-medium"
+                  onClick={handleSignOut}
+                >
                   <LogOut className="h-4 w-4" /> Sign out
                 </Button>
               </>
             ) : (
               <>
                 <Link to="/auth">
-                  <Button variant="ghost" className="font-medium">
+                  <Button variant="ghost" className="whitespace-nowrap font-medium">
                     Log in
                   </Button>
                 </Link>
                 <Link to="/register-technician">
-                  <Button className="font-medium">Register as Technician</Button>
+                  <Button className="whitespace-nowrap font-medium shadow-md shadow-primary/20">
+                    Register as Technician
+                  </Button>
                 </Link>
               </>
             )}
@@ -134,7 +143,10 @@ export function Header() {
               </Button>
             </SheetTrigger>
             <SheetContent side="right" className="w-72">
-              <div className="mt-6 flex flex-col gap-2">
+              <div className="mt-2 mb-5">
+                <BrandMark compact />
+              </div>
+              <div className="flex flex-col gap-2">
                 {navLinks.map((link) => (
                   <Link
                     key={link.to}
@@ -142,14 +154,18 @@ export function Header() {
                     onClick={() => setOpen(false)}
                     className={`rounded-lg px-4 py-3 text-sm font-medium transition-colors ${
                       isActive(link.to)
-                        ? "bg-secondary text-secondary-foreground"
-                        : "text-muted-foreground hover:bg-accent hover:text-accent-foreground"
+                        ? "glass-pill text-foreground"
+                        : "text-muted-foreground hover:bg-primary/8 hover:text-foreground"
                     }`}
                   >
                     {link.label}
                   </Link>
                 ))}
-                <hr className="my-2 border-border" />
+                <div className="my-1 flex items-center justify-between px-2">
+                  <span className="text-xs font-medium text-muted-foreground">Atmosphere</span>
+                  <SnowToggle showLabel />
+                </div>
+                <hr className="my-2 border-border/70" />
                 {isLoading ? null : isAuthenticated ? (
                   <>
                     {isStaff ? (
@@ -177,7 +193,14 @@ export function Header() {
                         <User className="mr-2 h-4 w-4" /> Dashboard
                       </Button>
                     </Link>
-                    <Button variant="outline" className="w-full justify-start font-medium" onClick={() => { setOpen(false); handleSignOut(); }}>
+                    <Button
+                      variant="outline"
+                      className="w-full justify-start font-medium"
+                      onClick={() => {
+                        setOpen(false);
+                        handleSignOut();
+                      }}
+                    >
                       <LogOut className="mr-2 h-4 w-4" /> Sign out
                     </Button>
                   </>
@@ -189,7 +212,9 @@ export function Header() {
                       </Button>
                     </Link>
                     <Link to="/register-technician" onClick={() => setOpen(false)}>
-                      <Button className="w-full justify-start font-medium">Register as Technician</Button>
+                      <Button className="w-full justify-start font-medium">
+                        Register as Technician
+                      </Button>
                     </Link>
                   </>
                 )}

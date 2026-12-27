@@ -13,6 +13,8 @@ import { useEffect, type ReactNode } from "react";
 
 import appCss from "../styles.css?url";
 import { ThemeProvider } from "@/components/ThemeProvider";
+import { SnowfallProvider } from "@/components/SnowfallProvider";
+import { SnowfallOverlay } from "@/components/SnowfallOverlay";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { Header } from "@/components/Header";
@@ -98,6 +100,12 @@ export const Route = createRootRouteWithContext<{ queryClient: QueryClient }>()(
       { name: "twitter:image", content: "/images/hero-technician.jpg" },
     ],
     links: [
+      { rel: "preconnect", href: "https://fonts.googleapis.com" },
+      { rel: "preconnect", href: "https://fonts.gstatic.com", crossOrigin: "anonymous" },
+      {
+        rel: "stylesheet",
+        href: "https://fonts.googleapis.com/css2?family=Plus+Jakarta+Sans:wght@400;500;600;700;800&display=swap",
+      },
       {
         rel: "stylesheet",
         href: appCss,
@@ -133,20 +141,23 @@ function RootComponent() {
     <MotionConfig reducedMotion="user">
       <QueryClientProvider client={queryClient}>
         <ThemeProvider>
-          <LanguageProvider>
-            <AuthProvider>
-              <div className="flex min-h-screen flex-col">
-                <Header />
-                <main className="flex-1 pt-16">
-                  <div key={pathname} className="animate-page-enter">
-                    <Outlet />
-                  </div>
-                </main>
-                <Footer />
-              </div>
-              <Toaster />
-            </AuthProvider>
-          </LanguageProvider>
+          <SnowfallProvider>
+            <LanguageProvider>
+              <AuthProvider>
+                <div className="relative flex min-h-screen flex-col">
+                  <SnowfallOverlay />
+                  <Header />
+                  <main className="relative z-10 flex-1 pt-16">
+                    <div key={pathname} className="animate-page-enter">
+                      <Outlet />
+                    </div>
+                  </main>
+                  <Footer />
+                </div>
+                <Toaster />
+              </AuthProvider>
+            </LanguageProvider>
+          </SnowfallProvider>
         </ThemeProvider>
       </QueryClientProvider>
     </MotionConfig>

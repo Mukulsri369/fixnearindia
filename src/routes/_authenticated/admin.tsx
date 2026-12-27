@@ -999,7 +999,7 @@ function SubAdminPermissionsCard() {
                     return (
                       <div
                         key={perm.key}
-                        className="flex items-start justify-between gap-3 rounded-lg border border-border bg-card p-3"
+                        className="glass-card flex items-start justify-between gap-3 rounded-xl p-3"
                       >
                         <div className="min-w-0">
                           <p className="text-sm font-medium leading-tight">{perm.label}</p>

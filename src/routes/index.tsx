@@ -117,10 +117,10 @@ function HomePage() {
   return (
     <>
       {/* Hero */}
-      <section className="relative overflow-hidden bg-muted/30 px-4 pb-20 pt-32 sm:px-6 lg:px-8 lg:pb-28 lg:pt-40">
-        <div className="absolute inset-0 -z-10 overflow-hidden">
-          <div className="absolute -right-20 -top-20 h-[500px] w-[500px] rounded-full bg-primary/10 blur-3xl" />
-          <div className="absolute -bottom-40 -left-20 h-[400px] w-[400px] rounded-full bg-accent/50 blur-3xl" />
+      <section className="relative overflow-hidden px-4 pb-20 pt-28 sm:px-6 lg:px-8 lg:pb-28 lg:pt-36">
+        <div className="absolute inset-0 -z-10 overflow-hidden" aria-hidden="true">
+          <div className="absolute -right-24 -top-24 h-[520px] w-[520px] rounded-full bg-primary/14 blur-3xl" />
+          <div className="absolute -bottom-36 -left-24 h-[440px] w-[440px] rounded-full bg-accent/60 blur-3xl dark:bg-accent/35" />
         </div>
 
         <div className="mx-auto grid max-w-7xl items-center gap-12 lg:grid-cols-2">
@@ -129,7 +129,7 @@ function HomePage() {
             animate={{ opacity: 1, x: 0 }}
             transition={{ duration: 0.6 }}
           >
-            <div className="inline-flex items-center gap-2 rounded-full border border-border bg-card px-4 py-1.5 text-sm font-medium text-primary shadow-sm">
+            <div className="glass-pill inline-flex items-center gap-2 rounded-full px-4 py-1.5 text-sm font-medium text-primary">
               <span className="relative flex h-2 w-2">
                 <span className="absolute inline-flex h-full w-full animate-ping rounded-full bg-primary opacity-75" />
                 <span className="relative inline-flex h-2 w-2 rounded-full bg-primary" />
@@ -176,21 +176,23 @@ function HomePage() {
             transition={{ duration: 0.6, delay: 0.2 }}
             className="relative"
           >
-            <div className="group aspect-[4/3] overflow-hidden rounded-3xl border border-border bg-card shadow-2xl">
-              <img
-                src="/images/hero-technician.jpg"
-                alt="Professional technician repairing a laptop in a modern Indian electronics repair shop"
-                className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
-                loading="eager"
-              />
+            <div className="glass-card group aspect-[4/3] overflow-hidden rounded-3xl p-2">
+              <div className="h-full w-full overflow-hidden rounded-[1.1rem]">
+                <img
+                  src="/images/hero-technician.jpg"
+                  alt="Professional technician repairing a laptop in a modern Indian electronics repair shop"
+                  className="h-full w-full object-cover transition-transform duration-500 ease-out group-hover:scale-[1.03]"
+                  loading="eager"
+                />
+              </div>
             </div>
-            <div className="animate-float absolute -bottom-6 -left-6 hidden rounded-2xl border border-border bg-card p-4 shadow-lg lg:block">
+            <div className="glass-card animate-float absolute -bottom-6 -left-6 hidden rounded-2xl p-4 lg:block">
               <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/10 text-primary">
+                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/12 text-primary ring-1 ring-primary/20">
                   <Star className="h-5 w-5 fill-current" />
                 </div>
                 <div>
-                  <p className="text-sm font-semibold">4.9 average rating</p>
+                  <p className="text-sm font-semibold tabular-nums text-foreground">4.9 average rating</p>
                   <p className="text-xs text-muted-foreground">From verified customers</p>
                 </div>
               </div>
@@ -223,7 +225,7 @@ function HomePage() {
       </section>
 
       {/* How it works */}
-      <section className="border-y border-border bg-muted/30 px-4 py-20 sm:px-6 lg:px-8">
+      <section className="border-y border-border/60 bg-card/25 px-4 py-20 backdrop-blur-sm sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
           <div className="mb-12 text-center">
             <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">How it works</h2>
@@ -231,7 +233,7 @@ function HomePage() {
               Three simple steps to get your device back in working order.
             </p>
           </div>
-          <div className="grid gap-8 md:grid-cols-3">
+          <div className="grid gap-6 md:grid-cols-3">
             {steps.map((step, index) => (
               <motion.div
                 key={step.title}
@@ -239,13 +241,13 @@ function HomePage() {
                 whileInView={{ opacity: 1, y: 0 }}
                 viewport={{ once: true, margin: "-50px" }}
                 transition={{ duration: 0.4, delay: index * 0.1 }}
-                className="relative flex flex-col items-center text-center"
+                className="glass-card card-interactive relative flex flex-col items-center rounded-2xl p-8 text-center"
               >
-                <div className="flex h-16 w-16 items-center justify-center rounded-2xl bg-primary text-primary-foreground shadow-lg">
-                  <step.Icon className="h-7 w-7" />
+                <div className="brand-badge flex h-14 w-14 items-center justify-center rounded-2xl text-primary-foreground">
+                  <step.Icon className="h-6 w-6" />
                 </div>
                 <div className="mt-6">
-                  <h3 className="text-xl font-semibold">{step.title}</h3>
+                  <h3 className="text-xl font-semibold text-foreground">{step.title}</h3>
                   <p className="mt-2 text-sm text-muted-foreground">{step.description}</p>
                 </div>
               </motion.div>
@@ -280,9 +282,9 @@ function HomePage() {
       {/* CTA */}
       <section className="px-4 pb-20 sm:px-6 lg:px-8">
         <div className="mx-auto max-w-7xl">
-          <div className="relative overflow-hidden rounded-3xl bg-primary px-6 py-16 text-primary-foreground sm:px-12 lg:px-20">
-            <div className="absolute -right-20 -top-20 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
-            <div className="absolute -bottom-20 -left-20 h-80 w-80 rounded-full bg-white/10 blur-3xl" />
+          <div className="winter-cta relative overflow-hidden rounded-3xl px-6 py-16 text-primary-foreground sm:px-12 lg:px-20">
+            <div className="absolute -right-20 -top-20 h-80 w-80 rounded-full bg-white/14 blur-3xl" aria-hidden="true" />
+            <div className="absolute -bottom-20 -left-20 h-80 w-80 rounded-full bg-sky-200/18 blur-3xl" aria-hidden="true" />
             <div className="relative mx-auto max-w-2xl text-center">
               <h2 className="text-3xl font-bold tracking-tight sm:text-4xl">Ready to fix what's broken?</h2>
               <p className="mt-4 text-lg text-primary-foreground/80">

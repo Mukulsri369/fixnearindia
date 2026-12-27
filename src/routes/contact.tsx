@@ -75,9 +75,9 @@ function ContactPage() {
         <div className="mt-16 grid gap-8 lg:grid-cols-3">
           <div className="lg:col-span-1">
             <div className="space-y-4">
-              <Card className="card-interactive border-none bg-muted/50 shadow-none">
+              <Card className="card-interactive">
                 <CardContent className="flex items-center gap-4 p-5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <div className="brand-badge flex h-10 w-10 items-center justify-center rounded-full text-primary-foreground">
                     <Mail className="h-5 w-5" />
                   </div>
                   <div>
@@ -86,9 +86,9 @@ function ContactPage() {
                   </div>
                 </CardContent>
               </Card>
-              <Card className="card-interactive border-none bg-muted/50 shadow-none">
+              <Card className="card-interactive">
                 <CardContent className="flex items-center gap-4 p-5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <div className="brand-badge flex h-10 w-10 items-center justify-center rounded-full text-primary-foreground">
                     <Phone className="h-5 w-5" />
                   </div>
                   <div>
@@ -97,9 +97,9 @@ function ContactPage() {
                   </div>
                 </CardContent>
               </Card>
-              <Card className="card-interactive border-none bg-muted/50 shadow-none">
+              <Card className="card-interactive">
                 <CardContent className="flex items-center gap-4 p-5">
-                  <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary text-primary-foreground">
+                  <div className="brand-badge flex h-10 w-10 items-center justify-center rounded-full text-primary-foreground">
                     <MapPin className="h-5 w-5" />
                   </div>
                   <div>
