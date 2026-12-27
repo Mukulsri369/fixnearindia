@@ -542,27 +542,32 @@ export const submitVerificationDocuments = createServerFn({ method: "POST" })
 /* Admin review                                                        */
 /* ------------------------------------------------------------------ */
 
-async function assertAdmin(context: any) {
-  const { data } = await context.supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", context.userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (!data) throw new Error("Admin access required");
-}
+const loadStaffHelpers = () => import("./staff-permissions.server");
 
 export const getOnboardingApplications = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    const { data: adminRole, error: roleError } = await context.supabase
-      .from("user_roles")
-      .select("role")
-      .eq("user_id", context.userId)
-      .eq("role", "admin")
-      .maybeSingle();
-    if (roleError) throw new Error(`Failed to verify admin access: ${roleError.message}`);
-    if (!adminRole) return { authorized: false as const, applications: [] };
+    const { getStaffAccess } = await loadStaffHelpers();
+    const access = await getStaffAccess(context);
+    if (!access.isStaff) {
+      return {
+        authorized: false as const,
+        isAdmin: false,
+        isSubAdmin: false,
+        permissions: access.permissions,
+        applications: [],
+      };
+    }
+
+    if (!access.isAdmin && !access.permissions.can_manage_technicians) {
+      return {
+        authorized: true as const,
+        isAdmin: access.isAdmin,
+        isSubAdmin: access.isSubAdmin,
+        permissions: access.permissions,
+        applications: [],
+      };
+    }
 
     const { data, error } = await context.supabase
       .from("technicians")
@@ -580,7 +585,13 @@ export const getOnboardingApplications = createServerFn({ method: "GET" })
       )
       .order("created_at", { ascending: false });
     if (error) throw new Error(`Failed to load applications: ${error.message}`);
-    return { authorized: true as const, applications: data ?? [] };
+    return {
+      authorized: true as const,
+      isAdmin: access.isAdmin,
+      isSubAdmin: access.isSubAdmin,
+      permissions: access.permissions,
+      applications: data ?? [],
+    };
   });
 
 export const setOnboardingStatus = createServerFn({ method: "POST" })
@@ -603,7 +614,8 @@ export const setOnboardingStatus = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    const { assertStaffPermission } = await loadStaffHelpers();
+    await assertStaffPermission(context, "can_manage_technicians");
 
     const { data: technician, error: loadError } = await context.supabase
       .from("technicians")
@@ -632,12 +644,15 @@ export const setOnboardingStatus = createServerFn({ method: "POST" })
     if (error) throw new Error(`Failed to update application: ${error.message}`);
 
     if (profile) {
+      // Use service role strictly for the 'technician' role sync after staff check passes.
+      // sub_admin never gains direct write access to public.user_roles (admin/sub_admin stay admin-only).
+      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       if (approved) {
-        await context.supabase
+        await supabaseAdmin
           .from("user_roles")
           .upsert({ user_id: profile.user_id, role: "technician" }, { onConflict: "user_id, role" });
       } else {
-        await context.supabase
+        await supabaseAdmin
           .from("user_roles")
           .delete()
           .eq("user_id", profile.user_id)
@@ -668,7 +683,8 @@ export const setOnboardingStatus = createServerFn({ method: "POST" })
 export const getCatalogRequests = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await assertAdmin(context);
+    const { assertStaffPermission } = await loadStaffHelpers();
+    await assertStaffPermission(context, "can_manage_catalog");
     const { data, error } = await context.supabase
       .from("custom_catalog_requests")
       .select("id, kind, name, segment, category, brand, model_number, description, status, created_at")
@@ -685,7 +701,8 @@ export const setCatalogRequestStatus = createServerFn({ method: "POST" })
       .parse(input),
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    const { assertStaffPermission } = await loadStaffHelpers();
+    await assertStaffPermission(context, "can_manage_catalog");
     const { error } = await context.supabase
       .from("custom_catalog_requests")
       .update({ status: data.status })
@@ -698,7 +715,8 @@ export const getTechnicianDocumentUrl = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => z.object({ path: z.string().min(3).max(500) }).parse(input))
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    const { assertStaffPermission } = await loadStaffHelpers();
+    await assertStaffPermission(context, "can_manage_technicians");
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { data: signed, error } = await supabaseAdmin.storage
       .from("technician-docs")

@@ -592,20 +592,13 @@ export const submitReview = createServerFn({ method: "POST" })
 /* Admin: technician approvals                                         */
 /* ------------------------------------------------------------------ */
 
-async function assertAdmin(context: any) {
-  const { data } = await context.supabase
-    .from("user_roles")
-    .select("role")
-    .eq("user_id", context.userId)
-    .eq("role", "admin")
-    .maybeSingle();
-  if (!data) throw new Error("Admin access required");
-}
+const loadStaffHelpers = () => import("./staff-permissions.server");
 
 export const getAdminTechnicians = createServerFn({ method: "GET" })
   .middleware([requireSupabaseAuth])
   .handler(async ({ context }) => {
-    await assertAdmin(context);
+    const { assertStaffPermission } = await loadStaffHelpers();
+    await assertStaffPermission(context, "can_manage_technicians");
 
     const { data, error } = await context.supabase
       .from("technicians")
@@ -627,7 +620,8 @@ export const setTechnicianApproval = createServerFn({ method: "POST" })
     z.object({ technicianId: z.string().uuid(), approve: z.boolean() }).parse(input)
   )
   .handler(async ({ data, context }) => {
-    await assertAdmin(context);
+    const { assertStaffPermission } = await loadStaffHelpers();
+    await assertStaffPermission(context, "can_manage_technicians");
 
     const { data: technician, error: technicianLoadError } = await context.supabase
       .from("technicians")
@@ -656,14 +650,15 @@ export const setTechnicianApproval = createServerFn({ method: "POST" })
 
     if (error) throw new Error(`Failed to update technician: ${error.message}`);
 
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     if (data.approve) {
-      const { error: roleError } = await context.supabase
+      const { error: roleError } = await supabaseAdmin
         .from("user_roles")
         .upsert({ user_id: profile.user_id, role: "technician" }, { onConflict: "user_id, role" });
 
       if (roleError) throw new Error(`Failed to update technician role: ${roleError.message}`);
     } else {
-      const { error: roleError } = await context.supabase
+      const { error: roleError } = await supabaseAdmin
         .from("user_roles")
         .delete()
         .eq("user_id", profile.user_id)

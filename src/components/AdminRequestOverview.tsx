@@ -18,13 +18,25 @@ export function AdminRequestOverview() {
 
   if (isLoading) return <Loader2 aria-label="Loading requests" className="h-5 w-5 animate-spin text-muted-foreground" />;
   if (error) return <p role="alert" className="text-sm text-destructive">{error instanceof Error ? error.message : "Could not load requests"}</p>;
-  if (!data?.authorized) return <p className="text-sm text-muted-foreground">Admin access required.</p>;
-  const pages = Math.max(1, Math.ceil(Math.max(data.repairCount, data.amcCount) / 100));
+  if (!data?.authorized) return <p className="text-sm text-muted-foreground">Staff access required.</p>;
+  const canViewRepairs = data.canViewRepairs !== false;
+  const canViewAmcs = data.canViewAmcs !== false;
+  if (!canViewRepairs && !canViewAmcs) {
+    return <p className="text-sm text-muted-foreground">You do not have access to repair or AMC requests.</p>;
+  }
+  const pages = Math.max(
+    1,
+    Math.ceil(Math.max(canViewRepairs ? data.repairCount : 0, canViewAmcs ? data.amcCount : 0) / 100),
+  );
 
   return (
     <div className="space-y-8">
-      <RequestList title="All repair requests" items={data.repairRequests} count={data.repairCount} type="repair" />
-      <RequestList title="All AMC requests" items={data.amcRequests} count={data.amcCount} type="amc" />
+      {canViewRepairs ? (
+        <RequestList title="All repair requests" items={data.repairRequests} count={data.repairCount} type="repair" />
+      ) : null}
+      {canViewAmcs ? (
+        <RequestList title="All AMC requests" items={data.amcRequests} count={data.amcCount} type="amc" />
+      ) : null}
       {pages > 1 ? <div className="flex items-center justify-end gap-3"><Button variant="outline" size="icon" aria-label="Previous requests" disabled={page === 1} onClick={() => setPage(page - 1)}><ChevronLeft /></Button><span className="text-sm text-muted-foreground">{page} / {pages}</span><Button variant="outline" size="icon" aria-label="Next requests" disabled={page === pages} onClick={() => setPage(page + 1)}><ChevronRight /></Button></div> : null}
     </div>
   );

@@ -112,9 +112,36 @@ export const HI_DICTIONARY: Record<string, string> = {
   "customer": "ग्राहक",
   "technician": "टेक्नीशियन",
   "admin": "एडमिन",
+  "sub_admin": "सब-एडमिन",
   "Customer": "ग्राहक",
   "Technician": "टेक्नीशियन",
   "Admin": "एडमिन",
+  "Sub-Admin": "सब-एडमिन",
+  "Technician (Pending Verification)": "टेक्नीशियन (सत्यापन लंबित)",
+  "Technician (Draft)": "टेक्नीशियन (ड्राफ़्ट)",
+  "Technician (Rejected)": "टेक्नीशियन (अस्वीकृत)",
+  "Technician (Suspended)": "टेक्नीशियन (निलंबित)",
+  "Technician (Inactive)": "टेक्नीशियन (निष्क्रिय)",
+  "Admin Console": "एडमिन कंसोल",
+  "Staff Console": "स्टाफ कंसोल",
+  "Staff access required": "स्टाफ पहुँच आवश्यक है",
+  "Technician Approvals": "टेक्नीशियन मंज़ूरी",
+  "Requests Overview": "अनुरोध अवलोकन",
+  "Contact Messages": "संपर्क संदेश",
+  "User Directory": "उपयोगकर्ता निर्देशिका",
+  "Role Management": "भूमिका प्रबंधन",
+  "Continue Registration": "पंजीकरण जारी रखें",
+  "Upload Documents": "दस्तावेज़ अपलोड करें",
+  "Update & Resubmit": "अपडेट करें और पुनः जमा करें",
+  "Verification Status": "सत्यापन स्थिति",
+  "Onboarding Status": "ऑनबोर्डिंग स्थिति",
+  "Application Progress": "आवेदन प्रगति",
+  "Available Jobs": "उपलब्ध काम",
+  "My Assigned Requests": "मेरे सौंपे गए अनुरोध",
+  "AMC Offers": "AMC ऑफ़र",
+  "Profile / Verification": "प्रोफ़ाइल / सत्यापन",
+  "Jobs": "काम",
+  "Verification": "सत्यापन",
 
   // Footer
   "Connecting Indian customers with trusted, verified electronics repair technicians nearby. Fast, reliable, and transparent.":
@@ -451,6 +478,26 @@ export const HI_DICTIONARY: Record<string, string> = {
   "Upload documents / view status": "दस्तावेज़ अपलोड करें / स्थिति देखें",
   "Optional now — you can upload Government ID & PAN after signup from your dashboard to speed up admin approval. Documents are stored privately and only visible to you and our verification team.":
     "अभी वैकल्पिक — तेज़ एडमिन मंज़ूरी के लिए आप साइन अप के बाद डैशबोर्ड से सरकारी पहचान पत्र और PAN अपलोड कर सकते हैं। दस्तावेज़ निजी रूप से संग्रहीत हैं और केवल आपको व हमारी सत्यापन टीम को दिखते हैं।",
+
+  // OTP-first Sign In & Admin/Sub-Admin hierarchy
+  "Sign in with OTP": "OTP से साइन इन करें",
+  "Sign in with Password": "पासवर्ड से साइन इन करें",
+  "Set / Reset Password": "पासवर्ड सेट / रीसेट करें",
+  "Verify & sign in": "सत्यापित करें और साइन इन करें",
+  "Prefer a password?": "पासवर्ड पसंद करते हैं?",
+  "No account found for this email. Switch to Sign Up to create one.":
+    "इस ईमेल के लिए कोई खाता नहीं मिला। नया खाता बनाने के लिए साइन अप चुनें।",
+  "Admin Inbox": "एडमिन इनबॉक्स",
+  "Message Admin": "एडमिन को संदेश भेजें",
+  "Sub-Admin Access Limits": "सब-एडमिन पहुँच सीमाएँ",
+  "Message / Request Admin": "एडमिन को संदेश / अनुरोध भेजें",
+  "Send to Admin": "एडमिन को भेजें",
+  "Sent Requests": "भेजे गए अनुरोध",
+  "Repair Requests": "रिपेयर अनुरोध",
+  "AMC Requests": "AMC अनुरोध",
+  "Catalog Requests": "कैटलॉग अनुरोध",
+  "acknowledged": "प्राप्त किया गया",
+  "resolved": "हल हो गया",
 };
 
 const LOWER_MAP = new Map<string, string>();

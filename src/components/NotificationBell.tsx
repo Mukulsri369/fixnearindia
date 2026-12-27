@@ -15,6 +15,9 @@ function getNotificationLink(data: any) {
   if (data?.amc_request_id) {
     return { to: "/amc/$id" as const, params: { id: String(data.amc_request_id) } };
   }
+  if (data?.tab === "inbox") {
+    return { to: "/admin" as const, search: { tab: "inbox" as const } };
+  }
   return null;
 }
 
@@ -78,14 +81,25 @@ export function NotificationBell() {
                 return (
                   <li key={n.id} className={n.read ? "" : "bg-accent/40"}>
                     {target ? (
-                      <Link
-                        to={target.to}
-                        params={target.params}
-                        onClick={() => setOpen(false)}
-                        className="block px-4 py-3 transition-colors hover:bg-accent/60"
-                      >
-                        {content}
-                      </Link>
+                      "params" in target ? (
+                        <Link
+                          to={target.to}
+                          params={target.params}
+                          onClick={() => setOpen(false)}
+                          className="block px-4 py-3 transition-colors hover:bg-accent/60"
+                        >
+                          {content}
+                        </Link>
+                      ) : (
+                        <Link
+                          to={target.to}
+                          search={target.search}
+                          onClick={() => setOpen(false)}
+                          className="block px-4 py-3 transition-colors hover:bg-accent/60"
+                        >
+                          {content}
+                        </Link>
+                      )
                     ) : (
                       <div className="px-4 py-3">{content}</div>
                     )}

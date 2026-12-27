@@ -40,7 +40,7 @@ BEGIN
     JOIN pg_namespace n ON n.oid = t.typnamespace
     WHERE t.typname = 'app_role' AND n.nspname = 'public'
   ) THEN
-    CREATE TYPE public.app_role AS ENUM ('admin', 'customer', 'technician');
+    CREATE TYPE public.app_role AS ENUM ('admin', 'sub_admin', 'customer', 'technician');
   END IF;
 END;
 $$;
@@ -692,6 +692,23 @@ $$;
 REVOKE ALL ON FUNCTION private.has_role(uuid, public.app_role) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.has_role(uuid, public.app_role) TO anon, authenticated, service_role;
 
+CREATE OR REPLACE FUNCTION private.is_staff(_user_id uuid)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+  SELECT EXISTS (
+    SELECT 1
+    FROM public.user_roles
+    WHERE user_id = _user_id
+      AND role::text IN ('admin', 'sub_admin')
+  );
+$$;
+REVOKE ALL ON FUNCTION private.is_staff(uuid) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.is_staff(uuid) TO anon, authenticated, service_role;
+
 CREATE OR REPLACE FUNCTION private.update_updated_at_column()
 RETURNS TRIGGER
 LANGUAGE plpgsql
@@ -842,7 +859,7 @@ AS $$
     WHERE r.id = _request_id
       AND r.customer_id = auth.uid()
   ) OR private.technician_can_view_request(_request_id)
-    OR private.has_role(auth.uid(), 'admin'::public.app_role);
+    OR private.is_staff(auth.uid());
 $$;
 REVOKE ALL ON FUNCTION private.can_access_request_thread(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.can_access_request_thread(uuid) TO authenticated;
@@ -901,7 +918,7 @@ AS $$
           WHERE ac.amc_request_id = ar.id AND ac.technician_id = t.id
         )
       )
-  ) OR private.has_role(auth.uid(), 'admin'::public.app_role);
+  ) OR private.is_staff(auth.uid());
 $$;
 REVOKE ALL ON FUNCTION private.can_view_amc_request(uuid) FROM PUBLIC;
 GRANT EXECUTE ON FUNCTION private.can_view_amc_request(uuid) TO authenticated;
@@ -920,7 +937,7 @@ BEGIN
          'A technician has applied and is waiting for your approval.',
          jsonb_build_object('technician_id', NEW.id)
   FROM public.user_roles ur
-  WHERE ur.role = 'admin'::public.app_role;
+  WHERE ur.role::text IN ('admin', 'sub_admin');
   RETURN NEW;
 END;
 $$;
@@ -1605,7 +1622,7 @@ CREATE POLICY "AMC participants can read contracts"
   USING (
     customer_id = auth.uid()
     OR technician_id = private.current_technician_id()
-    OR private.has_role(auth.uid(), 'admin'::public.app_role)
+    OR private.is_staff(auth.uid())
   );
 
 -- contact_messages
@@ -1619,6 +1636,196 @@ CREATE POLICY "Admins can read and manage contact messages"
   ON public.contact_messages FOR ALL TO authenticated
   USING (private.has_role(auth.uid(), 'admin'::public.app_role))
   WITH CHECK (private.has_role(auth.uid(), 'admin'::public.app_role));
+
+-- Scoped staff (sub_admin) read/review policies (admin keeps exclusive delete & role-grant powers)
+DROP POLICY IF EXISTS "Staff can view all roles" ON public.user_roles;
+CREATE POLICY "Staff can view all roles"
+  ON public.user_roles FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view all profiles" ON public.profiles;
+CREATE POLICY "Staff can view all profiles"
+  ON public.profiles FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can review technicians" ON public.technicians;
+CREATE POLICY "Staff can review technicians"
+  ON public.technicians FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can update technicians for review" ON public.technicians;
+CREATE POLICY "Staff can update technicians for review"
+  ON public.technicians FOR UPDATE TO authenticated
+  USING (private.is_staff(auth.uid()))
+  WITH CHECK (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view technician categories" ON public.technician_categories;
+CREATE POLICY "Staff can view technician categories"
+  ON public.technician_categories FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view service areas" ON public.technician_service_areas;
+CREATE POLICY "Staff can view service areas"
+  ON public.technician_service_areas FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view onboarding drafts" ON public.technician_onboarding;
+CREATE POLICY "Staff can view onboarding drafts"
+  ON public.technician_onboarding FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view capabilities" ON public.technician_capabilities;
+CREATE POLICY "Staff can view capabilities"
+  ON public.technician_capabilities FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view qualifications" ON public.technician_qualifications;
+CREATE POLICY "Staff can view qualifications"
+  ON public.technician_qualifications FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view certifications" ON public.technician_certifications;
+CREATE POLICY "Staff can view certifications"
+  ON public.technician_certifications FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view technician documents" ON public.technician_documents;
+CREATE POLICY "Staff can view technician documents"
+  ON public.technician_documents FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view catalog requests" ON public.custom_catalog_requests;
+CREATE POLICY "Staff can view catalog requests"
+  ON public.custom_catalog_requests FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can update catalog requests" ON public.custom_catalog_requests;
+CREATE POLICY "Staff can update catalog requests"
+  ON public.custom_catalog_requests FOR UPDATE TO authenticated
+  USING (private.is_staff(auth.uid()))
+  WITH CHECK (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view all repair requests" ON public.repair_requests;
+CREATE POLICY "Staff can view all repair requests"
+  ON public.repair_requests FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view all repair request images" ON public.repair_request_images;
+CREATE POLICY "Staff can view all repair request images"
+  ON public.repair_request_images FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view all assignments" ON public.request_assignments;
+CREATE POLICY "Staff can view all assignments"
+  ON public.request_assignments FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can send notifications" ON public.notifications;
+CREATE POLICY "Staff can send notifications"
+  ON public.notifications FOR INSERT TO authenticated
+  WITH CHECK (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can view contact messages" ON public.contact_messages;
+CREATE POLICY "Staff can view contact messages"
+  ON public.contact_messages FOR SELECT TO authenticated
+  USING (private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Staff can update contact messages" ON public.contact_messages;
+CREATE POLICY "Staff can update contact messages"
+  ON public.contact_messages FOR UPDATE TO authenticated
+  USING (private.is_staff(auth.uid()))
+  WITH CHECK (private.is_staff(auth.uid()));
+
+-- sub_admin_permissions (granular per-sub_admin access limits, managed by admin)
+CREATE TABLE IF NOT EXISTS public.sub_admin_permissions (
+  user_id uuid PRIMARY KEY REFERENCES auth.users(id) ON DELETE CASCADE,
+  can_manage_technicians boolean NOT NULL DEFAULT true,
+  can_view_repairs boolean NOT NULL DEFAULT true,
+  can_view_amcs boolean NOT NULL DEFAULT true,
+  can_manage_contacts boolean NOT NULL DEFAULT true,
+  can_manage_catalog boolean NOT NULL DEFAULT true,
+  can_view_users boolean NOT NULL DEFAULT false,
+  updated_by uuid REFERENCES auth.users(id) ON DELETE SET NULL,
+  updated_at timestamptz NOT NULL DEFAULT now()
+);
+
+ALTER TABLE public.sub_admin_permissions ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Sub-admins can read their own permissions" ON public.sub_admin_permissions;
+CREATE POLICY "Sub-admins can read their own permissions"
+  ON public.sub_admin_permissions FOR SELECT TO authenticated
+  USING (user_id = auth.uid());
+
+DROP POLICY IF EXISTS "Admins manage all sub-admin permissions" ON public.sub_admin_permissions;
+CREATE POLICY "Admins manage all sub-admin permissions"
+  ON public.sub_admin_permissions FOR ALL TO authenticated
+  USING (private.has_role(auth.uid(), 'admin'::public.app_role))
+  WITH CHECK (private.has_role(auth.uid(), 'admin'::public.app_role));
+
+-- admin_escalations (sub_admin -> admin escalation & access request inbox)
+CREATE TABLE IF NOT EXISTS public.admin_escalations (
+  id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+  sender_id uuid NOT NULL REFERENCES auth.users(id) ON DELETE CASCADE,
+  subject text NOT NULL CHECK (char_length(btrim(subject)) BETWEEN 2 AND 200),
+  message text NOT NULL CHECK (char_length(btrim(message)) BETWEEN 5 AND 3000),
+  status text NOT NULL DEFAULT 'open' CHECK (status IN ('open', 'acknowledged', 'resolved')),
+  created_at timestamptz NOT NULL DEFAULT now()
+);
+
+CREATE INDEX IF NOT EXISTS idx_admin_escalations_status_created
+  ON public.admin_escalations (status, created_at DESC);
+
+ALTER TABLE public.admin_escalations ENABLE ROW LEVEL SECURITY;
+
+DROP POLICY IF EXISTS "Sub-admins can view their own escalations" ON public.admin_escalations;
+CREATE POLICY "Sub-admins can view their own escalations"
+  ON public.admin_escalations FOR SELECT TO authenticated
+  USING (sender_id = auth.uid() OR private.has_role(auth.uid(), 'admin'::public.app_role));
+
+DROP POLICY IF EXISTS "Sub-admins can send escalations" ON public.admin_escalations;
+CREATE POLICY "Sub-admins can send escalations"
+  ON public.admin_escalations FOR INSERT TO authenticated
+  WITH CHECK (sender_id = auth.uid() AND private.is_staff(auth.uid()));
+
+DROP POLICY IF EXISTS "Admins manage all escalations" ON public.admin_escalations;
+CREATE POLICY "Admins manage all escalations"
+  ON public.admin_escalations FOR ALL TO authenticated
+  USING (private.has_role(auth.uid(), 'admin'::public.app_role))
+  WITH CHECK (private.has_role(auth.uid(), 'admin'::public.app_role));
+
+CREATE OR REPLACE FUNCTION private.has_staff_permission(_user_id uuid, _perm text)
+RETURNS boolean
+LANGUAGE sql
+STABLE
+SECURITY DEFINER
+SET search_path = public, private
+AS $$
+  SELECT CASE
+    WHEN private.has_role(_user_id, 'admin'::public.app_role) THEN true
+    WHEN NOT private.has_role(_user_id, 'sub_admin'::public.app_role) THEN false
+    ELSE COALESCE(
+      (
+        SELECT CASE _perm
+          WHEN 'can_manage_technicians' THEN p.can_manage_technicians
+          WHEN 'can_view_repairs' THEN p.can_view_repairs
+          WHEN 'can_view_amcs' THEN p.can_view_amcs
+          WHEN 'can_manage_contacts' THEN p.can_manage_contacts
+          WHEN 'can_manage_catalog' THEN p.can_manage_catalog
+          WHEN 'can_view_users' THEN p.can_view_users
+          ELSE false
+        END
+        FROM public.sub_admin_permissions p
+        WHERE p.user_id = _user_id
+      ),
+      CASE _perm
+        WHEN 'can_view_users' THEN false
+        ELSE true
+      END
+    )
+  END;
+$$;
+REVOKE ALL ON FUNCTION private.has_staff_permission(uuid, text) FROM PUBLIC;
+GRANT EXECUTE ON FUNCTION private.has_staff_permission(uuid, text) TO anon, authenticated, service_role;
 
 -- ----------------------------------------------------------------------------
 -- 11. Storage buckets & storage.objects policies
@@ -1679,7 +1886,7 @@ CREATE POLICY "Admins can read technician documents"
   ON storage.objects FOR SELECT TO authenticated
   USING (
     bucket_id = 'technician-docs'
-    AND private.has_role(auth.uid(), 'admin'::public.app_role)
+    AND private.is_staff(auth.uid())
   );
 
 -- gst-bills (private invoice PDF bucket)

@@ -35,6 +35,18 @@ function safeRedirectPath(raw?: string): string {
   return raw;
 }
 
+function getOtpSendErrorMessage(err: any): string {
+  const code = String(err?.code ?? "").toLowerCase();
+  const msg = String(err?.message ?? "").toLowerCase();
+  if (code === "over_email_send_rate_limit" || err?.status === 429 || msg.includes("rate limit")) {
+    return "Too many verification emails requested. Please wait a few minutes and try again.";
+  }
+  if (msg.includes("signups not allowed") || msg.includes("user not found")) {
+    return "No account found for this email. Switch to Sign Up to create one.";
+  }
+  return err?.message || "Could not send verification code";
+}
+
 const RESEND_COOLDOWN_SECONDS = 60;
 
 export const Route = createFileRoute("/auth")({
@@ -42,7 +54,7 @@ export const Route = createFileRoute("/auth")({
   head: () => ({
     meta: [
       { title: "Sign In — FixNear India" },
-      { name: "description", content: "Sign in or create a Customer or Technician account on FixNear India." },
+      { name: "description", content: "Sign in with Email OTP, Password, or Google, or create a Customer or Technician account on FixNear India." },
     ],
   }),
   component: AuthPage,
@@ -55,6 +67,8 @@ function AuthPage() {
   const redirectTo = safeRedirectPath(search.redirect);
 
   const [mode, setMode] = useState<"login" | "signup">(search.mode ?? "login");
+  const [loginMethod, setLoginMethod] = useState<"otp" | "password">("otp");
+  const [loginOtpSent, setLoginOtpSent] = useState(false);
   const [signupStep, setSignupStep] = useState<"choose" | "customer-email" | "customer-otp">("choose");
   const [showPassword, setShowPassword] = useState(false);
   const [isLoading, setIsLoading] = useState(false);
@@ -77,18 +91,18 @@ function AuthPage() {
     navigate({ to: redirectTo as "/dashboard" });
   };
 
-  const handleLogin = async (e: React.FormEvent) => {
+  const handlePasswordLogin = async (e: React.FormEvent) => {
     e.preventDefault();
     setIsLoading(true);
     try {
       const { error } = await supabase.auth.signInWithPassword({
-        email: form.email.trim(),
+        email: form.email.trim().toLowerCase(),
         password: form.password,
       });
       if (error) {
         if (error.message.toLowerCase().includes("invalid login credentials")) {
           throw new Error(
-            "Email or password is incorrect. If you signed up with OTP or Google, use that option or click \"Forgot password?\" to set a password.",
+            "Email or password is incorrect. Try \"Sign in with OTP\" or click \"Set / Reset Password\".",
           );
         }
         throw error;
@@ -97,7 +111,59 @@ function AuthPage() {
       toast.success("Signed in successfully");
       navigateAfterAuth();
     } catch (err: any) {
-      toast.error(err.message || "Authentication failed");
+      toast.error(err?.message || "Authentication failed");
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleSendLoginOtp = async (e?: React.FormEvent) => {
+    e?.preventDefault();
+    const email = form.email.trim().toLowerCase();
+    if (!email) {
+      toast.error("Enter your email address first");
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const { error } = await supabase.auth.signInWithOtp({
+        email,
+        options: {
+          shouldCreateUser: false,
+        },
+      });
+      if (error) throw error;
+      setForm((prev) => ({ ...prev, email, otp: "" }));
+      setLoginOtpSent(true);
+      setResendCooldown(RESEND_COOLDOWN_SECONDS);
+      toast.success("6-digit verification code sent to your email");
+    } catch (err: any) {
+      toast.error(getOtpSendErrorMessage(err));
+    } finally {
+      setIsLoading(false);
+    }
+  };
+
+  const handleVerifyLoginOtp = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const token = form.otp.replace(/\D/g, "");
+    if (token.length !== 6) {
+      toast.error("Enter the 6-digit code from your email");
+      return;
+    }
+    setIsLoading(true);
+    try {
+      const { error } = await supabase.auth.verifyOtp({
+        email: form.email.trim().toLowerCase(),
+        token,
+        type: "email",
+      });
+      if (error) throw error;
+      await ensureProfile({ data: undefined });
+      toast.success("Signed in successfully");
+      navigateAfterAuth();
+    } catch (err: any) {
+      toast.error(err?.message || "Invalid or expired verification code");
     } finally {
       setIsLoading(false);
     }
@@ -125,13 +191,7 @@ function AuthPage() {
       setResendCooldown(RESEND_COOLDOWN_SECONDS);
       toast.success("6-digit verification code sent to your email");
     } catch (err: any) {
-      const code = String(err?.code ?? "").toLowerCase();
-      const msg = String(err?.message ?? "").toLowerCase();
-      if (code === "over_email_send_rate_limit" || err?.status === 429 || msg.includes("rate limit")) {
-        toast.error("Too many verification emails requested. Please wait a few minutes and try again.");
-      } else {
-        toast.error(err?.message || "Could not send verification code");
-      }
+      toast.error(getOtpSendErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -156,26 +216,27 @@ function AuthPage() {
       toast.success("Email verified — you're signed in");
       navigateAfterAuth();
     } catch (err: any) {
-      toast.error(err.message || "Invalid or expired verification code");
+      toast.error(err?.message || "Invalid or expired verification code");
     } finally {
       setIsLoading(false);
     }
   };
 
   const handleForgotPassword = async () => {
-    if (!form.email.trim()) {
+    const email = form.email.trim().toLowerCase();
+    if (!email) {
       toast.error("Enter your email address first");
       return;
     }
     setIsLoading(true);
     try {
-      const { error } = await supabase.auth.resetPasswordForEmail(form.email.trim(), {
+      const { error } = await supabase.auth.resetPasswordForEmail(email, {
         redirectTo: `${window.location.origin}/reset-password`,
       });
       if (error) throw error;
       toast.success("Password reset link sent. Check your inbox.");
     } catch (err: any) {
-      toast.error(err.message || "Could not send reset email");
+      toast.error(getOtpSendErrorMessage(err));
     } finally {
       setIsLoading(false);
     }
@@ -192,31 +253,35 @@ function AuthPage() {
       });
       if (error) throw new Error(error.message);
     } catch (err: any) {
-      toast.error(err.message || "Google sign-in failed");
+      toast.error(err?.message || "Google sign-in failed");
       setIsLoading(false);
     }
   };
 
   return (
-    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12">
+    <div className="flex min-h-[calc(100vh-4rem)] items-center justify-center px-4 py-12 sm:py-16">
       <motion.div
         initial={{ opacity: 0, y: 16 }}
         animate={{ opacity: 1, y: 0 }}
         transition={{ duration: 0.4 }}
         className="w-full max-w-lg"
       >
-        <Link to="/" className="mb-6 inline-flex items-center gap-1 text-sm text-muted-foreground hover:text-foreground">
+        <Link to="/" className="mb-6 inline-flex items-center gap-1.5 text-sm font-medium text-muted-foreground transition-colors hover:text-foreground">
           <ArrowLeft className="h-4 w-4" /> Back to home
         </Link>
 
-        <Card>
-          <CardHeader className="text-center">
-            <CardTitle className="text-2xl">
+        <Card className="surface-elevated">
+          <CardHeader className="space-y-1.5 pb-4 text-center">
+            <CardTitle className="text-2xl tracking-tight">
               {mode === "login" ? "Welcome back" : "Create an account"}
             </CardTitle>
             <p className="text-sm text-muted-foreground">
               {mode === "login"
-                ? "Sign in to book repairs or manage your jobs"
+                ? loginMethod === "otp"
+                  ? loginOtpSent
+                    ? `Enter the 6-digit code sent to ${form.email}`
+                    : "Sign in instantly with a 6-digit code sent to your email"
+                  : "Sign in with your email and password"
                 : signupStep === "choose"
                   ? "Choose how you want to use FixNear India"
                   : signupStep === "customer-email"
@@ -230,6 +295,7 @@ function AuthPage() {
               onValueChange={(v) => {
                 setMode(v as "login" | "signup");
                 if (v === "signup") setSignupStep("choose");
+                if (v === "login") setLoginOtpSent(false);
               }}
               className="w-full"
             >
@@ -238,60 +304,172 @@ function AuthPage() {
                 <TabsTrigger value="signup">Sign Up</TabsTrigger>
               </TabsList>
 
-              <TabsContent value="login" className="mt-6">
-                <form onSubmit={handleLogin} className="space-y-4">
-                  <div className="space-y-2">
-                    <Label htmlFor="login-email">Email</Label>
-                    <Input
-                      id="login-email"
-                      type="email"
-                      placeholder="you@example.com"
-                      required
-                      value={form.email}
-                      onChange={(e) => setForm({ ...form, email: e.target.value })}
-                    />
-                  </div>
-                  <div className="space-y-2">
-                    <Label htmlFor="login-password">Password</Label>
-                    <div className="relative">
-                      <Input
-                        id="login-password"
-                        type={showPassword ? "text" : "password"}
-                        placeholder="••••••••"
-                        required
-                        minLength={6}
-                        value={form.password}
-                        onChange={(e) => setForm({ ...form, password: e.target.value })}
-                      />
+              <TabsContent value="login" className="mt-6 space-y-5">
+                <div className="grid grid-cols-2 gap-1.5 rounded-lg bg-muted p-1">
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setLoginMethod("otp");
+                      setLoginOtpSent(false);
+                    }}
+                    className={`rounded-md px-3 py-2 text-xs font-medium transition-all sm:text-sm ${
+                      loginMethod === "otp"
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Sign in with OTP
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => setLoginMethod("password")}
+                    className={`rounded-md px-3 py-2 text-xs font-medium transition-all sm:text-sm ${
+                      loginMethod === "password"
+                        ? "bg-card text-foreground shadow-sm"
+                        : "text-muted-foreground hover:text-foreground"
+                    }`}
+                  >
+                    Sign in with Password
+                  </button>
+                </div>
+
+                {loginMethod === "otp" ? (
+                  !loginOtpSent ? (
+                    <form onSubmit={handleSendLoginOtp} className="space-y-4">
+                      <div className="space-y-2">
+                        <Label htmlFor="login-otp-email">Email</Label>
+                        <Input
+                          id="login-otp-email"
+                          type="email"
+                          placeholder="you@example.com"
+                          required
+                          value={form.email}
+                          onChange={(e) => setForm({ ...form, email: e.target.value })}
+                        />
+                      </div>
+                      <Button type="submit" className="w-full" disabled={isLoading}>
+                        {isLoading ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <Mail className="mr-2 h-4 w-4" />
+                        )}
+                        Send 6-digit OTP
+                      </Button>
+                      <div className="flex items-center justify-between pt-1 text-xs">
+                        <span className="text-muted-foreground">Prefer a password?</span>
+                        <button
+                          type="button"
+                          onClick={handleForgotPassword}
+                          className="font-medium text-primary hover:underline"
+                        >
+                          Set / Reset Password
+                        </button>
+                      </div>
+                    </form>
+                  ) : (
+                    <form onSubmit={handleVerifyLoginOtp} className="space-y-4">
                       <button
                         type="button"
-                        onClick={() => setShowPassword(!showPassword)}
-                        aria-label={showPassword ? "Hide password" : "Show password"}
-                        className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                        onClick={() => setLoginOtpSent(false)}
+                        className="inline-flex items-center gap-1 text-xs text-muted-foreground transition-colors hover:text-foreground"
                       >
-                        {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        <ArrowLeft className="h-3.5 w-3.5" /> Change email
+                      </button>
+                      <div className="space-y-2">
+                        <Label htmlFor="login-otp-code">Verification code</Label>
+                        <Input
+                          id="login-otp-code"
+                          inputMode="numeric"
+                          autoComplete="one-time-code"
+                          maxLength={6}
+                          placeholder="000000"
+                          required
+                          value={form.otp}
+                          onChange={(e) =>
+                            setForm({ ...form, otp: e.target.value.replace(/\D/g, "").slice(0, 6) })
+                          }
+                          className="text-center font-mono text-lg tracking-[0.4em]"
+                        />
+                      </div>
+                      <Button
+                        type="submit"
+                        className="w-full"
+                        disabled={isLoading || form.otp.length !== 6}
+                      >
+                        {isLoading ? (
+                          <Loader2 className="mr-2 h-4 w-4 animate-spin" />
+                        ) : (
+                          <KeyRound className="mr-2 h-4 w-4" />
+                        )}
+                        Verify &amp; sign in
+                      </Button>
+                      <div className="text-center">
+                        <button
+                          type="button"
+                          disabled={isLoading || resendCooldown > 0}
+                          onClick={() => void handleSendLoginOtp()}
+                          className="text-xs font-medium text-primary hover:underline disabled:cursor-not-allowed disabled:text-muted-foreground disabled:no-underline"
+                        >
+                          {resendCooldown > 0 ? `Resend code in ${resendCooldown}s` : "Resend OTP"}
+                        </button>
+                      </div>
+                    </form>
+                  )
+                ) : (
+                  <form onSubmit={handlePasswordLogin} className="space-y-4">
+                    <div className="space-y-2">
+                      <Label htmlFor="login-email">Email</Label>
+                      <Input
+                        id="login-email"
+                        type="email"
+                        placeholder="you@example.com"
+                        required
+                        value={form.email}
+                        onChange={(e) => setForm({ ...form, email: e.target.value })}
+                      />
+                    </div>
+                    <div className="space-y-2">
+                      <Label htmlFor="login-password">Password</Label>
+                      <div className="relative">
+                        <Input
+                          id="login-password"
+                          type={showPassword ? "text" : "password"}
+                          placeholder="••••••••"
+                          required
+                          minLength={6}
+                          value={form.password}
+                          onChange={(e) => setForm({ ...form, password: e.target.value })}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => setShowPassword(!showPassword)}
+                          aria-label={showPassword ? "Hide password" : "Show password"}
+                          className="absolute right-3 top-1/2 -translate-y-1/2 text-muted-foreground transition-colors hover:text-foreground"
+                        >
+                          {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                        </button>
+                      </div>
+                    </div>
+                    <div className="flex justify-end">
+                      <button
+                        type="button"
+                        onClick={handleForgotPassword}
+                        className="text-xs font-medium text-primary hover:underline"
+                      >
+                        Set / Reset Password
                       </button>
                     </div>
-                  </div>
-                  <div className="flex justify-end">
-                    <button
-                      type="button"
-                      onClick={handleForgotPassword}
-                      className="text-sm text-primary hover:underline"
-                    >
-                      Forgot password?
-                    </button>
-                  </div>
-                  <Button type="submit" className="w-full" disabled={isLoading}>
-                    {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
-                    Sign In
-                  </Button>
-                </form>
+                    <Button type="submit" className="w-full" disabled={isLoading}>
+                      {isLoading ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : null}
+                      Sign In
+                    </Button>
+                  </form>
+                )}
               </TabsContent>
 
               <TabsContent value="signup" className="mt-6">
                 {signupStep === "choose" ? (
-                  <div className="grid gap-3 sm:grid-cols-2">
+                  <div className="grid gap-3.5 sm:grid-cols-2">
                     <button
                       type="button"
                       onClick={() => setSignupStep("customer-email")}
@@ -399,7 +577,7 @@ function AuthPage() {
                       ) : (
                         <KeyRound className="mr-2 h-4 w-4" />
                       )}
-                      Verify & continue
+                      Verify &amp; continue
                     </Button>
                     <div className="text-center">
                       <button
@@ -421,7 +599,7 @@ function AuthPage() {
                 <span className="w-full border-t border-border" />
               </div>
               <div className="relative flex justify-center text-xs uppercase">
-                <span className="bg-card px-2 text-muted-foreground">Or continue with</span>
+                <span className="bg-card px-2.5 text-muted-foreground">Or continue with</span>
               </div>
             </div>
 

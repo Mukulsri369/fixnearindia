@@ -1,15 +1,16 @@
-import { Link, useRouterState } from "@tanstack/react-router";
-import { Menu, Wrench, User, LogOut } from "lucide-react";
+import { Link, useRouterState, useNavigate } from "@tanstack/react-router";
+import { Menu, Wrench, User, LogOut, ShieldCheck } from "lucide-react";
 import { ThemeToggle } from "./ThemeToggle";
 import { LanguageToggle } from "./LanguageToggle";
 import { Button } from "@/components/ui/button";
 import { Sheet, SheetContent, SheetTrigger } from "@/components/ui/sheet";
 import { useState } from "react";
 import { useAuth } from "@/hooks/use-auth";
-import { useQueryClient } from "@tanstack/react-query";
-import { useNavigate } from "@tanstack/react-router";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { toast } from "sonner";
 import { supabase } from "@/integrations/supabase/client";
+import { getCurrentUserRole } from "@/lib/auth.functions";
+import { isPendingTechnicianStatus } from "@/lib/request-view-rules";
 import { NotificationBell } from "./NotificationBell";
 
 const navLinks = [
@@ -24,6 +25,20 @@ export function Header() {
   const [open, setOpen] = useState(false);
   const queryClient = useQueryClient();
   const navigate = useNavigate();
+
+  const { data: roleData } = useQuery({
+    queryKey: ["role"],
+    queryFn: () => getCurrentUserRole(),
+    enabled: isAuthenticated,
+    staleTime: 30_000,
+  });
+
+  const isStaff = !!roleData?.isStaff || !!roleData?.isAdmin || !!roleData?.isSubAdmin;
+  const isApprovedTech = !!roleData?.isTechnicianApproved;
+  const isPendingTech =
+    !isStaff &&
+    !isApprovedTech &&
+    isPendingTechnicianStatus(roleData?.technicianStatus ?? "none");
 
   const isActive = (to: string) => pathname === to;
 
@@ -69,6 +84,26 @@ export function Header() {
           <div className="hidden items-center gap-2 md:flex">
             {isLoading ? null : isAuthenticated ? (
               <>
+                {isStaff ? (
+                  <Link to="/admin">
+                    <Button variant="ghost" className="gap-2 font-medium">
+                      <ShieldCheck className="h-4 w-4" />
+                      {roleData?.isAdmin ? "Admin" : "Sub-Admin"}
+                    </Button>
+                  </Link>
+                ) : isApprovedTech ? (
+                  <Link to="/available-jobs">
+                    <Button variant="ghost" className="gap-2 font-medium">
+                      <Wrench className="h-4 w-4" /> Jobs
+                    </Button>
+                  </Link>
+                ) : isPendingTech ? (
+                  <Link to="/register-technician">
+                    <Button variant="ghost" className="gap-2 font-medium">
+                      <Wrench className="h-4 w-4" /> Verification
+                    </Button>
+                  </Link>
+                ) : null}
                 <Link to="/dashboard">
                   <Button variant="ghost" className="gap-2 font-medium">
                     <User className="h-4 w-4" /> Dashboard
@@ -117,6 +152,26 @@ export function Header() {
                 <hr className="my-2 border-border" />
                 {isLoading ? null : isAuthenticated ? (
                   <>
+                    {isStaff ? (
+                      <Link to="/admin" onClick={() => setOpen(false)}>
+                        <Button variant="outline" className="w-full justify-start font-medium">
+                          <ShieldCheck className="mr-2 h-4 w-4" />
+                          {roleData?.isAdmin ? "Admin Console" : "Staff Console"}
+                        </Button>
+                      </Link>
+                    ) : isApprovedTech ? (
+                      <Link to="/available-jobs" onClick={() => setOpen(false)}>
+                        <Button variant="outline" className="w-full justify-start font-medium">
+                          <Wrench className="mr-2 h-4 w-4" /> Available Jobs
+                        </Button>
+                      </Link>
+                    ) : isPendingTech ? (
+                      <Link to="/register-technician" onClick={() => setOpen(false)}>
+                        <Button variant="outline" className="w-full justify-start font-medium">
+                          <Wrench className="mr-2 h-4 w-4" /> Verification Status
+                        </Button>
+                      </Link>
+                    ) : null}
                     <Link to="/dashboard" onClick={() => setOpen(false)}>
                       <Button variant="outline" className="w-full justify-start font-medium">
                         <User className="mr-2 h-4 w-4" /> Dashboard
