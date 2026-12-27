@@ -1,9 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useRouter } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Check, FileText, Loader2, MapPin, Phone } from "lucide-react";
+import { FileText, Loader2, MapPin, Phone } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -14,6 +14,11 @@ import { Textarea } from "@/components/ui/textarea";
 import { getTechnicianAssignments } from "@/lib/repairs.functions";
 import { completeJobWithInvoice, postRequestMessage, startJob } from "@/lib/marketplace.functions";
 import { RequestChat } from "@/components/RequestChat";
+import { JobsListSkeleton, RouteErrorState } from "@/components/RouteStates";
+import {
+  RepairLifecycleTracker,
+  TECHNICIAN_LIFECYCLE_STEPS,
+} from "@/components/RepairLifecycleTracker";
 
 const assignmentsQueryOptions = () =>
   queryOptions({
@@ -31,14 +36,24 @@ export const Route = createFileRoute("/_authenticated/technician-requests")({
     ],
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(assignmentsQueryOptions()),
+  pendingComponent: JobsListSkeleton,
+  errorComponent: TechnicianRequestsError,
   component: TechnicianRequestsPage,
 });
 
-const LIFECYCLE_STEPS = [
-  { key: "accepted", label: "Assigned" },
-  { key: "in_progress", label: "In Progress" },
-  { key: "completed", label: "Completed" },
-] as const;
+function TechnicianRequestsError({ error, reset }: { error: unknown; reset: () => void }) {
+  const router = useRouter();
+  return (
+    <RouteErrorState
+      title="Couldn't load your jobs"
+      description={error instanceof Error ? error.message : "Please try again in a moment."}
+      onRetry={() => {
+        router.invalidate();
+        reset();
+      }}
+    />
+  );
+}
 
 function stepIndexForStatus(status: string): number {
   if (status === "completed") return 2;
@@ -62,11 +77,34 @@ function TechnicianRequestsPage() {
 
   const handleStart = async (assignmentId: string) => {
     setBusyId(assignmentId);
+    const queryKey = ["technician-assignments"] as const;
+    await queryClient.cancelQueries({ queryKey });
+    const previous = queryClient.getQueryData<any>(queryKey);
+
+    queryClient.setQueryData(queryKey, (old: any) => {
+      if (!old?.assignments) return old;
+      return {
+        ...old,
+        assignments: old.assignments.map((a: any) =>
+          a.id === assignmentId
+            ? {
+                ...a,
+                status: "in_progress",
+                repair_requests: a.repair_requests
+                  ? { ...a.repair_requests, status: "in_progress" }
+                  : a.repair_requests,
+              }
+            : a,
+        ),
+      };
+    });
+
     try {
       await doStart({ data: { assignmentId } });
       toast.success("Job moved to In Progress");
       refresh();
     } catch (err: any) {
+      if (previous !== undefined) queryClient.setQueryData(queryKey, previous);
       toast.error(err.message || "Failed to start job");
     } finally {
       setBusyId(null);
@@ -78,21 +116,50 @@ function TechnicianRequestsPage() {
     const amount = trimmedAmount === "" ? 0 : Number(trimmedAmount);
     if (!Number.isFinite(amount) || amount < 0) return toast.error("Enter a valid cost amount");
 
+    const repairNotes = form.repairNotes.trim() || undefined;
+    const partsReplaced = form.partsReplaced.trim() || undefined;
     setBusyId(assignmentId);
+    const queryKey = ["technician-assignments"] as const;
+    await queryClient.cancelQueries({ queryKey });
+    const previous = queryClient.getQueryData<any>(queryKey);
+
+    queryClient.setQueryData(queryKey, (old: any) => {
+      if (!old?.assignments) return old;
+      return {
+        ...old,
+        assignments: old.assignments.map((a: any) =>
+          a.id === assignmentId
+            ? {
+                ...a,
+                status: "completed",
+                amount,
+                repair_notes: repairNotes ?? a.repair_notes,
+                parts_replaced: partsReplaced ?? a.parts_replaced,
+                repair_requests: a.repair_requests
+                  ? { ...a.repair_requests, status: "completed" }
+                  : a.repair_requests,
+              }
+            : a,
+        ),
+      };
+    });
+    setFormFor(null);
+
     try {
       await doComplete({
         data: {
           assignmentId,
-          repairNotes: form.repairNotes.trim() || undefined,
-          partsReplaced: form.partsReplaced.trim() || undefined,
+          repairNotes,
+          partsReplaced,
           amount,
         },
       });
       toast.success("Repair completed — customer notified");
-      setFormFor(null);
       setForm({ repairNotes: "", partsReplaced: "", amount: "" });
       refresh();
     } catch (err: any) {
+      if (previous !== undefined) queryClient.setQueryData(queryKey, previous);
+      setFormFor(assignmentId);
       toast.error(err.message || "Failed to complete job");
     } finally {
       setBusyId(null);
@@ -150,7 +217,7 @@ function TechnicianRequestsPage() {
               const currentStep = stepIndexForStatus(assignment.status);
               return (
                 <Card key={assignment.id} className="glass-card">
-                  <CardHeader className="pb-2">
+                  <CardHeader className="p-4 pb-1.5 sm:p-6 sm:pb-2">
                     <div className="flex items-start justify-between gap-4">
                       <div>
                         <CardTitle className="text-lg">
@@ -174,41 +241,11 @@ function TechnicianRequestsPage() {
                       </Badge>
                     </div>
                   </CardHeader>
-                  <CardContent className="space-y-4">
-                    {currentStep >= 0 && (
-                      <div className="flex items-center gap-2 rounded-xl border border-border/60 bg-muted/30 px-3 py-2.5">
-                        {LIFECYCLE_STEPS.map((step, idx) => {
-                          const done = idx <= currentStep;
-                          return (
-                            <div key={step.key} className="flex flex-1 items-center gap-2">
-                              <div
-                                className={`flex h-6 w-6 shrink-0 items-center justify-center rounded-full text-xs font-semibold ${
-                                  done
-                                    ? "bg-primary text-primary-foreground"
-                                    : "border border-border bg-background text-muted-foreground"
-                                }`}
-                              >
-                                {done && idx < currentStep ? <Check className="h-3.5 w-3.5" /> : idx + 1}
-                              </div>
-                              <span
-                                className={`text-xs font-medium ${
-                                  done ? "text-foreground" : "text-muted-foreground"
-                                }`}
-                              >
-                                {step.label}
-                              </span>
-                              {idx < LIFECYCLE_STEPS.length - 1 && (
-                                <div
-                                  className={`h-px flex-1 ${
-                                    idx < currentStep ? "bg-primary" : "bg-border"
-                                  }`}
-                                />
-                              )}
-                            </div>
-                          );
-                        })}
-                      </div>
-                    )}
+                  <CardContent className="space-y-4 p-4 pt-2 sm:p-6 sm:pt-2">
+                    <RepairLifecycleTracker
+                      steps={TECHNICIAN_LIFECYCLE_STEPS}
+                      currentStep={currentStep}
+                    />
 
                     <p className="text-sm">{req?.issue_description}</p>
                     {req?.amc_contract_id && (

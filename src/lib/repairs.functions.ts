@@ -464,16 +464,38 @@ export const uploadRepairImage = createServerFn({ method: "POST" })
       throw new Error("You can only upload images to your own requests");
     }
 
+    const { checkRateLimit, sanitizeBaseFileName, validateUploadedFile } = await import(
+      "./upload-security"
+    );
+    const rate = checkRateLimit(`upload:repair:${context.userId}`, {
+      maxRequests: 20,
+      windowMs: 5 * 60 * 1000,
+    });
+    if (!rate.allowed) {
+      throw new Error(`Too many uploads. Please wait ${rate.retryAfterSec}s and try again.`);
+    }
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
-    const base64 = data.base64Image.split(",")[1];
+    const base64 = data.base64Image.includes(",")
+      ? data.base64Image.split(",")[1]
+      : data.base64Image;
     if (!base64) throw new Error("Invalid image data");
     const buffer = Buffer.from(base64, "base64");
-    const path = `${data.requestId}/${Date.now()}_${data.fileName}`;
-
-    const { error: uploadError } = await supabaseAdmin.storage.from("repair-images").upload(path, buffer, {
-      contentType: data.contentType,
-      upsert: false,
+    const check = validateUploadedFile(buffer, {
+      allowedKinds: ["png", "jpeg", "webp"],
+      maxBytes: 8 * 1024 * 1024,
     });
+    if (!check.ok) throw new Error(check.error);
+
+    const safeName = sanitizeBaseFileName(data.fileName, check.fileType.extension);
+    const path = `${data.requestId}/${Date.now()}_${safeName}`;
+
+    const { error: uploadError } = await supabaseAdmin.storage
+      .from("repair-images")
+      .upload(path, buffer, {
+        contentType: check.fileType.mimeType,
+        upsert: false,
+      });
 
     if (uploadError) {
       throw new Error(`Upload failed: ${uploadError.message}`);

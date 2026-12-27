@@ -113,24 +113,25 @@
   --glass-input-bg: oklch(1 0 0 / 62%);
   --glass-border: oklch(1 0 0 / 72%);
   --glass-outline: oklch(0.74 0.04 252 / 36%);
-  --glass-specular: oklch(1 0 0 / 88%);
+  --glass-specular: oklch(1 0 0 / 92%);
+  --glass-sheen: oklch(1 0 0 / 42%);
   --glass-shadow:
     0 1px 2px oklch(0.32 0.05 255 / 6%),
     0 12px 32px -18px oklch(0.3 0.08 255 / 20%),
-    inset 0 1px 0 oklch(1 0 0 / 88%);
+    inset 0 1px 0 oklch(1 0 0 / 92%);
   --glass-shadow-hover:
     0 2px 6px oklch(0.32 0.06 255 / 8%),
     0 20px 42px -18px oklch(0.36 0.11 255 / 26%),
-    inset 0 1px 0 oklch(1 0 0 / 95%);
+    inset 0 1px 0 oklch(1 0 0 / 98%);
   --glass-shadow-overlay:
     0 4px 14px oklch(0.25 0.06 255 / 10%),
     0 28px 64px -20px oklch(0.24 0.09 255 / 28%),
-    inset 0 1px 0 oklch(1 0 0 / 92%);
+    inset 0 1px 0 oklch(1 0 0 / 94%);
 
   /* Atmospheric winter sky mesh */
-  --winter-orb-1: oklch(0.84 0.085 250 / 48%);
-  --winter-orb-2: oklch(0.88 0.065 190 / 42%);
-  --winter-orb-3: oklch(0.92 0.045 230 / 55%);
+  --winter-orb-1: oklch(0.84 0.085 250 / 42%);
+  --winter-orb-2: oklch(0.88 0.065 190 / 36%);
+  --winter-orb-3: oklch(0.92 0.045 230 / 46%);
 }
 
 .dark {
@@ -187,23 +188,24 @@
   --glass-input-bg: oklch(0.14 0.03 268 / 55%);
   --glass-border: oklch(0.96 0.02 240 / 16%);
   --glass-outline: oklch(0.96 0.02 240 / 12%);
-  --glass-specular: oklch(0.98 0.02 240 / 22%);
+  --glass-specular: oklch(0.98 0.02 240 / 26%);
+  --glass-sheen: oklch(0.88 0.06 228 / 13%);
   --glass-shadow:
     0 1px 2px oklch(0 0 0 / 38%),
     0 14px 36px -18px oklch(0 0 0 / 62%),
-    inset 0 1px 0 oklch(0.98 0.02 240 / 14%);
+    inset 0 1px 0 oklch(0.98 0.02 240 / 18%);
   --glass-shadow-hover:
     0 2px 8px oklch(0 0 0 / 42%),
     0 22px 46px -18px oklch(0.12 0.08 255 / 72%),
-    inset 0 1px 0 oklch(0.98 0.02 240 / 24%);
+    inset 0 1px 0 oklch(0.98 0.02 240 / 28%);
   --glass-shadow-overlay:
     0 6px 18px oklch(0 0 0 / 45%),
     0 32px 72px -20px oklch(0 0 0 / 75%),
-    inset 0 1px 0 oklch(0.98 0.02 240 / 18%);
+    inset 0 1px 0 oklch(0.98 0.02 240 / 22%);
 
-  --winter-orb-1: oklch(0.42 0.14 256 / 28%);
-  --winter-orb-2: oklch(0.38 0.11 190 / 22%);
-  --winter-orb-3: oklch(0.34 0.08 235 / 26%);
+  --winter-orb-1: oklch(0.45 0.14 256 / 22%);
+  --winter-orb-2: oklch(0.42 0.11 190 / 18%);
+  --winter-orb-3: oklch(0.38 0.09 235 / 22%);
 }
 
 @layer base {
@@ -273,10 +275,74 @@
   /* Primary frosted liquid glass surface for cards & content panels */
   .glass-card {
     background: var(--glass-card-bg);
-    backdrop-filter: blur(18px) saturate(170%);
-    -webkit-backdrop-filter: blur(18px) saturate(170%);
+    backdrop-filter: blur(18px) saturate(175%);
+    -webkit-backdrop-filter: blur(18px) saturate(175%);
     border: 1px solid var(--glass-outline);
     box-shadow: var(--glass-shadow);
+  }
+
+  /* Ambient winter glow orbs behind content canvas for deeper refraction */
+  .winter-ambient-orb {
+    position: absolute;
+    border-radius: 9999px;
+    filter: blur(92px);
+    opacity: 0.72;
+    transform: translateZ(0);
+  }
+
+  .winter-ambient-orb-1 {
+    top: -10rem;
+    left: -8rem;
+    height: 30rem;
+    width: 30rem;
+    background: radial-gradient(circle, var(--winter-orb-1), transparent 70%);
+  }
+
+  .winter-ambient-orb-2 {
+    top: 18%;
+    right: -10rem;
+    height: 28rem;
+    width: 28rem;
+    background: radial-gradient(circle, var(--winter-orb-2), transparent 70%);
+  }
+
+  .winter-ambient-orb-3 {
+    bottom: -10rem;
+    left: 34%;
+    height: 26rem;
+    width: 32rem;
+    background: radial-gradient(circle, var(--winter-orb-3), transparent 72%);
+  }
+
+  /* Edge-fade mask for horizontally scrollable tab strips on mobile */
+  .scroll-fade-x {
+    -ms-overflow-style: none;
+    scrollbar-width: none;
+    -webkit-mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 18px,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+    mask-image: linear-gradient(
+      to right,
+      transparent 0,
+      #000 18px,
+      #000 calc(100% - 18px),
+      transparent 100%
+    );
+  }
+
+  .scroll-fade-x::-webkit-scrollbar {
+    display: none;
+  }
+
+  @media (min-width: 768px) {
+    .scroll-fade-x {
+      -webkit-mask-image: none;
+      mask-image: none;
+    }
   }
 
   /* Higher-opacity frosted glass for modals, sheets, drawers, popovers & menus */
@@ -509,9 +575,26 @@
   }
 }
 
+/* Pointer-tracked specular sheen: desktop fine pointers only */
+@media (hover: hover) and (pointer: fine) {
+  .glass-card[data-glass-hovered="true"] {
+    background:
+      radial-gradient(
+        340px circle at var(--glass-mx, 50%) var(--glass-my, 0%),
+        var(--glass-sheen),
+        transparent 62%
+      ),
+      var(--glass-card-bg);
+  }
+}
+
 @media (prefers-reduced-motion: reduce) {
   html {
     scroll-behavior: auto;
+  }
+
+  .glass-card[data-glass-hovered="true"] {
+    background: var(--glass-card-bg);
   }
 
   *,

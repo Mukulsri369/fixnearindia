@@ -342,7 +342,15 @@ export const staffSendAmcProposal = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { assertStaffPermission } = await import("./staff-permissions.server");
+    const { canSubmitStaffAmcProposal } = await import("./request-view-rules");
     const access = await assertStaffPermission(context, "can_view_amcs");
+    const proposalAuth = canSubmitStaffAmcProposal({
+      isAdmin: access.isAdmin,
+      isSubAdmin: access.isSubAdmin,
+      permissions: access.permissions,
+    });
+    if (!proposalAuth.allowed) throw new Error(proposalAuth.message);
+
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
     const { data: req, error: loadErr } = await supabaseAdmin
@@ -366,7 +374,7 @@ export const staffSendAmcProposal = createServerFn({ method: "POST" })
       throw new Error(`Failed to save AMC quote: ${quoteErr.message}`);
     }
 
-    const senderRole = access.isAdmin ? "admin" : "sub_admin";
+    const senderRole = proposalAuth.senderRole;
     const { error: msgErr } = await supabaseAdmin.from("amc_messages").insert({
       amc_request_id: data.requestId,
       technician_id: null,

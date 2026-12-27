@@ -266,3 +266,79 @@ export function scoreTechnicianJobMatch(input: {
     score,
   };
 }
+
+export type JobClaimDecision =
+  | { ok: true }
+  | {
+      ok: false;
+      reason: "not_found" | "amc_reserved" | "self_accept" | "category_mismatch" | "already_claimed";
+      message: string;
+    };
+
+export function resolveJobClaimOutcome(input: {
+  exists: boolean;
+  amcContractId?: string | null;
+  customerId?: string | null;
+  actorUserId: string;
+  categoryId?: string | null;
+  technicianCategoryIds: readonly string[];
+  currentStatus?: string | null;
+  claimedRowExists?: boolean;
+}): JobClaimDecision {
+  if (!input.exists) {
+    return { ok: false, reason: "not_found", message: "Repair request not found" };
+  }
+  if (input.amcContractId) {
+    return {
+      ok: false,
+      reason: "amc_reserved",
+      message: "This repair is reserved under an AMC contract",
+    };
+  }
+  if (input.customerId && input.customerId === input.actorUserId) {
+    return {
+      ok: false,
+      reason: "self_accept",
+      message: "You cannot accept your own repair request",
+    };
+  }
+  if (input.categoryId && !input.technicianCategoryIds.includes(input.categoryId)) {
+    return {
+      ok: false,
+      reason: "category_mismatch",
+      message: "This repair category does not match your technician profile",
+    };
+  }
+  if (input.currentStatus && input.currentStatus !== "open") {
+    return {
+      ok: false,
+      reason: "already_claimed",
+      message: "This job has already been claimed by another technician.",
+    };
+  }
+  if (input.claimedRowExists === false) {
+    return {
+      ok: false,
+      reason: "already_claimed",
+      message: "This job has already been claimed by another technician.",
+    };
+  }
+  return { ok: true };
+}
+
+export function canSubmitStaffAmcProposal(access: {
+  isAdmin: boolean;
+  isSubAdmin: boolean;
+  permissions?: Partial<SubAdminPermissions> | null;
+}): { allowed: true; senderRole: "admin" | "sub_admin" } | { allowed: false; message: string } {
+  if (access.isAdmin) {
+    return { allowed: true, senderRole: "admin" };
+  }
+  if (access.isSubAdmin && access.permissions?.can_view_amcs === true) {
+    return { allowed: true, senderRole: "sub_admin" };
+  }
+  return {
+    allowed: false,
+    message: "You do not have permission to send AMC quote proposals.",
+  };
+}

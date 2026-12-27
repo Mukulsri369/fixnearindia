@@ -243,18 +243,25 @@ export const acceptOpenJob = createServerFn({ method: "POST" })
     const categoryIds = (technician.technician_categories ?? []).map((c: { category_id: string }) => c.category_id);
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
 
+    const { resolveJobClaimOutcome } = await import("./request-view-rules");
+
     // Verify request exists and belongs to technician's categories before claiming
     const { data: target, error: loadErr } = await supabaseAdmin
       .from("repair_requests")
       .select("id, customer_id, category_id, status, amc_contract_id")
       .eq("id", data.requestId)
       .maybeSingle();
-    if (loadErr || !target) throw new Error("Repair request not found");
-    if (target.amc_contract_id) throw new Error("This repair is reserved under an AMC contract");
-    if (target.customer_id === context.userId) throw new Error("You cannot accept your own repair request");
-    if (target.category_id && !categoryIds.includes(target.category_id)) {
-      throw new Error("This repair category does not match your technician profile");
-    }
+
+    const preCheck = resolveJobClaimOutcome({
+      exists: !loadErr && Boolean(target),
+      amcContractId: target?.amc_contract_id,
+      customerId: target?.customer_id,
+      actorUserId: context.userId,
+      categoryId: target?.category_id,
+      technicianCategoryIds: categoryIds,
+      currentStatus: target?.status,
+    });
+    if (!preCheck.ok) throw new Error(preCheck.message);
 
     // Atomic conditional lock: only succeeds if status is still 'open'
     const { data: claimed, error: claimErr } = await supabaseAdmin
@@ -267,7 +274,15 @@ export const acceptOpenJob = createServerFn({ method: "POST" })
       .maybeSingle();
 
     if (claimErr) throw new Error(`Failed to claim job: ${claimErr.message}`);
-    if (!claimed) throw new Error("This job has already been claimed by another technician.");
+    const postCheck = resolveJobClaimOutcome({
+      exists: true,
+      actorUserId: context.userId,
+      technicianCategoryIds: categoryIds,
+      claimedRowExists: Boolean(claimed),
+    });
+    if (!postCheck.ok || !claimed) {
+      throw new Error(postCheck.ok ? "This job has already been claimed by another technician." : postCheck.message);
+    }
 
     const now = new Date().toISOString();
     const { error: assignErr } = await supabaseAdmin.from("request_assignments").upsert(

@@ -1,4 +1,4 @@
-import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate, useRouter } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
@@ -10,6 +10,7 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { RequestChat } from "@/components/RequestChat";
+import { JobsListSkeleton, RouteErrorState } from "@/components/RouteStates";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { INDIA_STATES, citiesForState } from "@/lib/india-locations";
 import {
@@ -37,8 +38,24 @@ export const Route = createFileRoute("/_authenticated/available-jobs")({
     ],
   }),
   loader: ({ context }) => context.queryClient.ensureQueryData(availableQueryOptions(null, null)),
+  pendingComponent: JobsListSkeleton,
+  errorComponent: AvailableJobsError,
   component: AvailableJobsPage,
 });
+
+function AvailableJobsError({ error, reset }: { error: unknown; reset: () => void }) {
+  const router = useRouter();
+  return (
+    <RouteErrorState
+      title="Couldn't load nearby jobs"
+      description={error instanceof Error ? error.message : "Please try again in a moment."}
+      onRetry={() => {
+        router.invalidate();
+        reset();
+      }}
+    />
+  );
+}
 
 const AREA_REASON_LABEL: Record<string, string> = {
   pincode: "Pincode match",
@@ -181,8 +198,8 @@ function AvailableJobsPage() {
           <div className="space-y-4">
             {data.requests.map((req: any) => (
               <Card key={req.id} className="glass-card card-interactive">
-                <CardHeader className="pb-2">
-                  <div className="flex flex-wrap items-start justify-between gap-4">
+                <CardHeader className="p-4 pb-1.5 sm:p-6 sm:pb-2">
+                  <div className="flex flex-wrap items-start justify-between gap-3 sm:gap-4">
                     <div>
                       <CardTitle className="text-lg">
                         {[req.brand, req.model].filter(Boolean).join(" ") ||
@@ -193,7 +210,7 @@ function AvailableJobsPage() {
                         {req.categories?.name} • {req.city} • {req.pincode}
                       </p>
                     </div>
-                    <div className="flex flex-wrap justify-end gap-2">
+                    <div className="flex flex-wrap justify-end gap-1.5 sm:gap-2">
                       {req.isNearby && (
                         <Badge>{AREA_REASON_LABEL[req.areaReason] ?? "Near you"}</Badge>
                       )}
@@ -209,7 +226,7 @@ function AvailableJobsPage() {
                     </div>
                   </div>
                 </CardHeader>
-                <CardContent>
+                <CardContent className="p-4 pt-2 sm:p-6 sm:pt-2">
                   <p className="text-sm leading-relaxed">{req.issue_description}</p>
                   <p className="mt-2 flex items-center gap-1 text-sm text-muted-foreground">
                     <MapPin className="h-4 w-4" /> {req.address || "Address shared after assignment"}

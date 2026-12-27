@@ -63,6 +63,7 @@ import {
   getAllowedAdminTabs,
 } from "@/lib/request-view-rules";
 import { AdminRequestOverview } from "@/components/AdminRequestOverview";
+import { AdminConsoleSkeleton, RouteErrorState } from "@/components/RouteStates";
 import { ONBOARDING_STATUS_LABELS, SEGMENTS } from "@/lib/technician-catalog";
 
 const searchSchema = z.object({
@@ -99,14 +100,27 @@ export const Route = createFileRoute("/_authenticated/admin")({
     ],
   }),
   component: AdminPage,
-  errorComponent: () => (
-    <div className="px-4 py-20 text-center">
-      <h1 className="text-2xl font-bold">Staff access required</h1>
-      <p className="mt-2 text-muted-foreground">This page is only available to admins and sub-admins.</p>
-    </div>
-  ),
+  errorComponent: AdminRouteError,
   notFoundComponent: () => <div className="px-4 py-20 text-center">Page not found</div>,
 });
+
+function AdminRouteError({ error, reset }: { error: unknown; reset: () => void }) {
+  const queryClient = useQueryClient();
+  return (
+    <RouteErrorState
+      title="Staff access required"
+      description={
+        error instanceof Error
+          ? error.message
+          : "This page is only available to admins and sub-admins."
+      }
+      onRetry={() => {
+        queryClient.invalidateQueries({ queryKey: ["admin-onboarding"] });
+        reset();
+      }}
+    />
+  );
+}
 
 const STATUS_FILTERS = [
   "all",
@@ -179,28 +193,25 @@ function AdminPage() {
   const [filter, setFilter] = useState<string>("all");
 
   if (isLoading) {
-    return (
-      <div className="flex justify-center px-4 py-20">
-        <Loader2 className="h-6 w-6 animate-spin text-muted-foreground" />
-      </div>
-    );
+    return <AdminConsoleSkeleton />;
   }
 
   if (data && !data.authorized) {
     return (
-      <div className="px-4 py-20 text-center">
-        <h1 className="text-2xl font-bold">Staff access required</h1>
-        <p className="mt-2 text-muted-foreground">This page is only available to admins and sub-admins.</p>
-      </div>
+      <RouteErrorState
+        title="Staff access required"
+        description="This page is only available to admins and sub-admins."
+      />
     );
   }
 
   if (error) {
     return (
-      <div className="px-4 py-20 text-center">
-        <h1 className="text-2xl font-bold">Couldn't load staff console</h1>
-        <p className="mt-2 text-muted-foreground">{(error as Error).message}</p>
-      </div>
+      <RouteErrorState
+        title="Couldn't load staff console"
+        description={(error as Error).message}
+        onRetry={() => queryClient.invalidateQueries({ queryKey: ["admin-onboarding"] })}
+      />
     );
   }
 
@@ -241,32 +252,43 @@ function AdminPage() {
             })
           }
         >
-          <TabsList className="flex h-auto w-full flex-wrap justify-start gap-1 rounded-xl border border-border bg-muted/70 p-1">
-            {allowedTabs.includes("applications") ? (
-              <TabsTrigger value="applications">Applications ({applications.length})</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("requests") ? (
-              <TabsTrigger value="requests">Repair &amp; AMC requests</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("contacts") ? (
-              <TabsTrigger value="contacts">Contact Messages</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("catalog") ? (
-              <TabsTrigger value="catalog">Catalog requests</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("users") ? (
-              <TabsTrigger value="users">User Directory</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("roles") ? (
-              <TabsTrigger value="roles">Role Management</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("audit") ? (
-              <TabsTrigger value="audit">Audit Log</TabsTrigger>
-            ) : null}
-            {allowedTabs.includes("inbox") ? (
-              <TabsTrigger value="inbox">{isAdmin ? "Admin Inbox" : "Message Admin"}</TabsTrigger>
-            ) : null}
-          </TabsList>
+          <div className="scroll-fade-x overflow-x-auto pb-1">
+            <TabsList className="glass-card inline-flex h-auto w-max min-w-full flex-nowrap justify-start gap-1 rounded-xl p-1.5 md:w-full md:flex-wrap">
+              {(
+                [
+                  { key: "applications", label: `Applications (${applications.length})` },
+                  { key: "requests", label: "Repair & AMC requests" },
+                  { key: "contacts", label: "Contact Messages" },
+                  { key: "catalog", label: "Catalog requests" },
+                  { key: "users", label: "User Directory" },
+                  { key: "roles", label: "Role Management" },
+                  { key: "audit", label: "Audit Log" },
+                  { key: "inbox", label: isAdmin ? "Admin Inbox" : "Message Admin" },
+                ] as Array<{ key: AdminTabKey; label: string }>
+              )
+                .filter((tab) => allowedTabs.includes(tab.key))
+                .map((tab) => {
+                  const isActive = activeTab === tab.key;
+                  return (
+                    <TabsTrigger
+                      key={tab.key}
+                      value={tab.key}
+                      className="relative shrink-0 whitespace-nowrap rounded-lg px-3 py-1.5 text-sm font-medium data-[state=active]:bg-transparent data-[state=active]:shadow-none"
+                    >
+                      {isActive && (
+                        <motion.span
+                          layoutId="admin-active-tab"
+                          transition={{ type: "spring", stiffness: 380, damping: 32 }}
+                          className="absolute inset-0 -z-0 rounded-lg border border-primary/25 bg-background/85 shadow-sm dark:bg-primary/20"
+                          aria-hidden="true"
+                        />
+                      )}
+                      <span className="relative z-10">{tab.label}</span>
+                    </TabsTrigger>
+                  );
+                })}
+            </TabsList>
+          </div>
 
           {allowedTabs.includes("applications") ? (
             <TabsContent value="applications" className="mt-6 space-y-4">
@@ -368,13 +390,37 @@ function ApplicationCard({ application, onChanged }: { application: any; onChang
   const brands = capabilities.filter((c: any) => c.brand);
   const services = capabilities.filter((c: any) => c.service);
 
+  const queryClient = useQueryClient();
   const act = async (status: string) => {
     setBusy(status);
+    const queryKey = ["admin-onboarding"] as const;
+    await queryClient.cancelQueries({ queryKey });
+    const previous = queryClient.getQueryData<any>(queryKey);
+    const isApproved = status === "verified" || status === "active";
+
+    queryClient.setQueryData(queryKey, (old: any) => {
+      if (!old?.applications) return old;
+      return {
+        ...old,
+        applications: old.applications.map((item: any) =>
+          item.id === application.id
+            ? {
+                ...item,
+                onboarding_status: status,
+                is_approved: isApproved,
+                review_notes: notes || item.review_notes,
+              }
+            : item,
+        ),
+      };
+    });
+
     try {
       await doStatus({ data: { technicianId: application.id, status: status as any, notes: notes || null } });
       toast.success(`Marked as ${ONBOARDING_STATUS_LABELS[status] ?? status}`);
       onChanged();
     } catch (err: any) {
+      if (previous !== undefined) queryClient.setQueryData(queryKey, previous);
       toast.error(err.message || "Could not update application");
     } finally {
       setBusy(null);
@@ -965,6 +1011,20 @@ function SubAdminPermissionsCard() {
   ) => {
     const next: SubAdminPermissions = { ...current, [field]: nextValue };
     setSavingKey(`${userId}:${field}`);
+    const queryKey = ["admin-sub-admin-permissions"] as const;
+    await queryClient.cancelQueries({ queryKey });
+    const previous = queryClient.getQueryData<any>(queryKey);
+
+    queryClient.setQueryData(queryKey, (old: any) => {
+      if (!old?.items) return old;
+      return {
+        ...old,
+        items: old.items.map((member: any) =>
+          member.userId === userId ? { ...member, permissions: next } : member,
+        ),
+      };
+    });
+
     try {
       await save({ data: { userId, ...next } });
       toast.success("Sub-Admin access updated");
@@ -972,6 +1032,7 @@ function SubAdminPermissionsCard() {
       await queryClient.invalidateQueries({ queryKey: ["admin-audit-logs"] });
       await queryClient.invalidateQueries({ queryKey: ["role"] });
     } catch (err: any) {
+      if (previous !== undefined) queryClient.setQueryData(queryKey, previous);
       toast.error(err.message || "Could not update access limit");
     } finally {
       setSavingKey(null);

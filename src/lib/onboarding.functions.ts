@@ -107,22 +107,37 @@ export const uploadOnboardingFile = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => fileSchema.parse(input))
   .handler(async ({ data, context }) => {
+    const { checkRateLimit, sanitizeBaseFileName, validateUploadedFile } = await import(
+      "./upload-security"
+    );
+    const rate = checkRateLimit(`upload:kyc:${context.userId}`, {
+      maxRequests: 20,
+      windowMs: 5 * 60 * 1000,
+    });
+    if (!rate.allowed) {
+      throw new Error(`Too many uploads. Please wait ${rate.retryAfterSec}s and try again.`);
+    }
+
     const raw = data.base64.includes(",") ? data.base64.split(",")[1] : data.base64;
     if (!raw) throw new Error("Invalid file");
     const buffer = Buffer.from(raw, "base64");
-    if (buffer.byteLength > 8 * 1024 * 1024) throw new Error("File must be smaller than 8 MB");
+    const check = validateUploadedFile(buffer, {
+      allowedKinds: ["png", "jpeg", "webp", "pdf"],
+      maxBytes: 8 * 1024 * 1024,
+    });
+    if (!check.ok) throw new Error(check.error);
 
     const safeKind = data.kind.replace(/[^a-zA-Z0-9_-]/g, "_");
-    const safeName = data.fileName.replace(/[^a-zA-Z0-9._-]/g, "_");
+    const safeName = sanitizeBaseFileName(data.fileName, check.fileType.extension);
     const path = `${context.userId}/${safeKind}_${Date.now()}_${safeName}`;
 
     const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
     const { error } = await supabaseAdmin.storage
       .from("technician-docs")
-      .upload(path, buffer, { contentType: data.contentType, upsert: true });
+      .upload(path, buffer, { contentType: check.fileType.mimeType, upsert: true });
     if (error) throw new Error(`Upload failed: ${error.message}`);
 
-    return { path, fileName: data.fileName };
+    return { path, fileName: safeName };
   });
 
 /* ------------------------------------------------------------------ */

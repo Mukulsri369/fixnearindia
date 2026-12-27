@@ -521,6 +521,15 @@ export const HI_DICTIONARY: Record<string, string> = {
   "Renewal date": "नवीनीकरण तिथि",
   "New equipment": "नया उपकरण",
   "Saved asset": "सहेजा गया उपकरण",
+  "Retry": "पुनः प्रयास करें",
+  "Verified Match": "सत्यापित मिलान",
+  "AC & Appliance Specialist": "एसी और उपकरण विशेषज्ञ",
+  "Response SLA: 6h": "प्रतिक्रिया SLA: 6 घंटे",
+  "Live Preview": "लाइव पूर्वावलोकन",
+  "Sample preview": "नमूना पूर्वावलोकन",
+  "~15 min match": "~15 मिनट में मिलान",
+  "Repair progress": "मरम्मत की प्रगति",
+  "Open": "खुला",
 };
 
 const LOWER_MAP = new Map<string, string>();

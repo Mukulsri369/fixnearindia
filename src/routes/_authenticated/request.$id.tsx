@@ -10,6 +10,10 @@ import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
 import { Badge } from "@/components/ui/badge";
 import { Textarea } from "@/components/ui/textarea";
 import { RequestChat } from "@/components/RequestChat";
+import {
+  CUSTOMER_LIFECYCLE_STEPS,
+  RepairLifecycleTracker,
+} from "@/components/RepairLifecycleTracker";
 import { getRepairRequest } from "@/lib/repairs.functions";
 import {
   getInvoiceForRequest,
@@ -158,6 +162,20 @@ function RequestDetailPage() {
               </div>
             </CardHeader>
             <CardContent className="space-y-4">
+              <RepairLifecycleTracker
+                steps={CUSTOMER_LIFECYCLE_STEPS}
+                currentStep={
+                  request.status === "completed" || request.status === "closed"
+                    ? 3
+                    : request.status === "in_progress" || accepted?.status === "in_progress"
+                      ? 2
+                      : request.status === "assigned" || accepted?.status === "accepted"
+                        ? 1
+                        : request.status === "cancelled"
+                          ? -1
+                          : 0
+                }
+              />
               <p className="text-sm leading-relaxed">{request.issue_description}</p>
               <div className="grid gap-4 sm:grid-cols-2">
                 <div className="flex items-center gap-2 text-sm text-muted-foreground">

@@ -15,6 +15,7 @@ import appCss from "../styles.css?url";
 import { ThemeProvider } from "@/components/ThemeProvider";
 import { SnowfallProvider } from "@/components/SnowfallProvider";
 import { SnowfallOverlay } from "@/components/SnowfallOverlay";
+import { GlassSpecularTracker, WinterAmbientOrbs } from "@/components/GlassSpecularTracker";
 import { LanguageProvider } from "@/components/LanguageProvider";
 import { AuthProvider } from "@/hooks/use-auth";
 import { Header } from "@/components/Header";
@@ -145,6 +146,8 @@ function RootComponent() {
             <LanguageProvider>
               <AuthProvider>
                 <div className="relative flex min-h-screen flex-col">
+                  <WinterAmbientOrbs />
+                  <GlassSpecularTracker />
                   <SnowfallOverlay />
                   <Header />
                   <main className="relative z-10 flex-1 pt-16">

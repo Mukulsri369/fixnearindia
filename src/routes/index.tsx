@@ -186,15 +186,55 @@ function HomePage() {
                 />
               </div>
             </div>
-            <div className="glass-card animate-float absolute -bottom-6 -left-6 hidden rounded-2xl p-4 lg:block">
-              <div className="flex items-center gap-3">
-                <div className="flex h-10 w-10 items-center justify-center rounded-full bg-primary/12 text-primary ring-1 ring-primary/20">
-                  <Star className="h-5 w-5 fill-current" />
+
+            {/* Subtle top-right response SLA pill on desktop */}
+            <div className="glass-pill absolute -right-3 -top-4 hidden items-center gap-2 rounded-full px-3.5 py-1.5 text-xs font-medium text-foreground lg:flex">
+              <span className="h-2 w-2 rounded-full bg-emerald-500" aria-hidden="true" />
+              <span className="tabular-nums">Response SLA: 6h</span>
+              <span className="text-muted-foreground">• Live Preview</span>
+            </div>
+
+            {/* Floating frosted glass verified technician match preview */}
+            <div className="glass-card mt-4 rounded-2xl p-4 lg:absolute lg:-bottom-8 lg:-left-8 lg:mt-0 lg:w-80 lg:shadow-xl">
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-3">
+                  <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-primary/14 text-primary ring-1 ring-primary/25">
+                    <Shield className="h-5 w-5" />
+                  </div>
+                  <div className="min-w-0">
+                    <p className="truncate text-sm font-semibold text-foreground">
+                      Verified Match
+                    </p>
+                    <p className="truncate text-xs text-muted-foreground">
+                      AC &amp; Appliance Specialist
+                    </p>
+                  </div>
                 </div>
-                <div>
-                  <p className="text-sm font-semibold tabular-nums text-foreground">4.9 average rating</p>
-                  <p className="text-xs text-muted-foreground">From verified customers</p>
-                </div>
+                <span className="inline-flex shrink-0 items-center gap-1 rounded-full bg-primary/12 px-2 py-0.5 text-xs font-semibold tabular-nums text-primary">
+                  <Star className="h-3 w-3 fill-current" /> 4.9
+                </span>
+              </div>
+
+              <div className="mt-3 flex items-center justify-between border-t border-border/50 pt-2.5 text-xs text-muted-foreground">
+                <span className="flex items-center gap-1">
+                  <Clock className="h-3.5 w-3.5 text-primary" />
+                  <span className="tabular-nums">~15 min match</span>
+                </span>
+                <span className="text-[11px] font-medium uppercase tracking-wide text-muted-foreground">
+                  Sample preview
+                </span>
+              </div>
+
+              <div className="mt-2.5 flex flex-wrap gap-1.5">
+                {["AC Repair", "Laptop", "Washing Machine"].map((label) => (
+                  <Link
+                    key={label}
+                    to={isAuthenticated ? "/new-request" : "/auth"}
+                    className="rounded-full border border-border/70 bg-background/60 px-2.5 py-0.5 text-[11px] font-medium text-foreground transition-colors hover:border-primary/40 hover:bg-primary/10 hover:text-primary"
+                  >
+                    {label}
+                  </Link>
+                ))}
               </div>
             </div>
           </motion.div>
