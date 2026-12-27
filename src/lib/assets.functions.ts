@@ -7,6 +7,8 @@ const assetSchema = z.object({
   categoryId: z.string().uuid(),
   brand: z.string().trim().max(100).optional(),
   model: z.string().trim().max(100).optional(),
+  segment: z.string().trim().max(60).optional(),
+  equipmentType: z.string().trim().max(120).optional(),
   serialNumber: z.string().trim().max(120).optional(),
   purchaseDate: z.string().date().optional(),
   notes: z.string().trim().max(1000).optional(),
@@ -29,20 +31,33 @@ export const createCustomerAsset = createServerFn({ method: "POST" })
   .middleware([requireSupabaseAuth])
   .inputValidator((input) => assetSchema.parse(input))
   .handler(async ({ data, context }) => {
-    const { data: asset, error } = await context.supabase
-      .from("customer_assets")
-      .insert({
-        customer_id: context.userId,
-        name: data.name,
-        category_id: data.categoryId,
-        brand: data.brand || null,
-        model: data.model || null,
-        serial_number: data.serialNumber || null,
-        purchase_date: data.purchaseDate || null,
-        notes: data.notes || null,
-      })
+    const baseRow = {
+      customer_id: context.userId,
+      name: data.name,
+      category_id: data.categoryId,
+      brand: data.brand || null,
+      model: data.model || null,
+      serial_number: data.serialNumber || null,
+      purchase_date: data.purchaseDate || null,
+      notes: data.notes || null,
+    };
+
+    const extendedRow = {
+      ...baseRow,
+      segment: data.segment || null,
+      equipment_type: data.equipmentType || null,
+    };
+
+    let { data: asset, error } = await (context.supabase.from("customer_assets") as any)
+      .insert(extendedRow)
       .select("id")
       .single();
+
+    if (error && (error.code === "42703" || error.code === "PGRST204" || /column/i.test(String(error.message)))) {
+      const retry = await context.supabase.from("customer_assets").insert(baseRow).select("id").single();
+      asset = retry.data;
+      error = retry.error;
+    }
 
     if (error || !asset) throw new Error(`Failed to add asset: ${error?.message ?? "unknown"}`);
     return asset;

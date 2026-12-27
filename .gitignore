@@ -21,6 +21,9 @@ dist-ssr
 .env.*
 !.env.example
 
+# Local credentialed seed scripts (never commit)
+supabase/seed_sub_admin_mukul.sql
+
 # Wrangler / Cloudflare
 .wrangler/
 .dev.vars

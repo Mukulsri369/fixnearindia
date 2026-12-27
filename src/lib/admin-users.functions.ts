@@ -194,6 +194,17 @@ export const grantStaffRoleByEmail = createServerFn({ method: "POST" })
       .upsert({ user_id: target.id, role: data.role as any }, { onConflict: "user_id,role" });
     if (error) throw new Error(`Could not grant ${data.role}: ${error.message}`);
 
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: "admin",
+      action: `role.granted.${data.role}`,
+      targetType: "user",
+      targetId: target.id,
+      targetLabel: target.email ?? email,
+      metadata: { role: data.role },
+    });
+
     return { ok: true, email: target.email ?? email, role: data.role };
   });
 
@@ -222,6 +233,16 @@ export const revokeStaffRole = createServerFn({ method: "POST" })
       .eq("user_id", data.userId)
       .eq("role", data.role as any);
     if (error) throw new Error(`Could not revoke ${data.role}: ${error.message}`);
+
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: "admin",
+      action: `role.revoked.${data.role}`,
+      targetType: "user",
+      targetId: data.userId,
+      metadata: { role: data.role },
+    });
 
     return { ok: true };
   });
@@ -289,6 +310,16 @@ export const setUserPrimaryRole = createServerFn({ method: "POST" })
       }
     }
 
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: "admin",
+      action: `role.set.${data.role}`,
+      targetType: "user",
+      targetId: data.userId,
+      metadata: { role: data.role },
+    });
+
     return { ok: true };
   });
 
@@ -307,6 +338,17 @@ export const grantAdminByEmail = createServerFn({ method: "POST" })
       .from("user_roles")
       .upsert({ user_id: target.id, role: "admin" }, { onConflict: "user_id,role" });
     if (error) throw new Error(`Could not grant admin: ${error.message}`);
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: "admin",
+      action: "role.granted.admin",
+      targetType: "user",
+      targetId: target.id,
+      targetLabel: target.email ?? email,
+      metadata: { role: "admin" },
+    });
+
     return { ok: true, email: target.email ?? email };
   });
 
@@ -326,6 +368,16 @@ export const revokeAdmin = createServerFn({ method: "POST" })
       .eq("user_id", data.userId)
       .eq("role", "admin");
     if (error) throw new Error(`Could not revoke admin: ${error.message}`);
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: "admin",
+      action: "role.revoked.admin",
+      targetType: "user",
+      targetId: data.userId,
+      metadata: { role: "admin" },
+    });
+
     return { ok: true };
   });
 
@@ -467,6 +519,23 @@ export const updateSubAdminPermissions = createServerFn({ method: "POST" })
       throw new Error(`Could not save permissions: ${error.message}`);
     }
 
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: "admin",
+      action: "permissions.updated",
+      targetType: "sub_admin",
+      targetId: data.userId,
+      metadata: {
+        can_manage_technicians: data.can_manage_technicians,
+        can_view_repairs: data.can_view_repairs,
+        can_view_amcs: data.can_view_amcs,
+        can_manage_contacts: data.can_manage_contacts,
+        can_manage_catalog: data.can_manage_catalog,
+        can_view_users: data.can_view_users,
+      },
+    });
+
     return { ok: true };
   });
 
@@ -522,6 +591,35 @@ export const sendAdminEscalation = createServerFn({ method: "POST" })
           data: { tab: "inbox", escalation_id: created?.id ?? null } as any,
         })),
       );
+
+      // Email all admins via Resend (safe no-op if RESEND_API_KEY unset)
+      try {
+        const [{ data: senderProfile }, adminAuthLookups] = await Promise.all([
+          supabaseAdmin.from("profiles").select("full_name").eq("user_id", context.userId).maybeSingle(),
+          Promise.all(
+            adminIds.map((adminId) =>
+              supabaseAdmin.auth.admin
+                .getUserById(adminId)
+                .then((res) => res.data?.user?.email?.trim() || "")
+                .catch(() => ""),
+            ),
+          ),
+        ]);
+        const adminEmails = Array.from(new Set(adminAuthLookups.filter(Boolean)));
+        const senderEmail = String((context.claims as any)?.email ?? "").trim() || null;
+        if (adminEmails.length > 0) {
+          const { sendAdminEscalationEmail } = await import("./email-templates.server");
+          await sendAdminEscalationEmail({
+            to: adminEmails,
+            senderName: senderProfile?.full_name || "Sub-Admin",
+            senderEmail,
+            subject: data.subject,
+            message: data.message,
+          });
+        }
+      } catch (emailErr) {
+        console.error("[Email] Admin escalation email failed:", emailErr);
+      }
     }
 
     return { ok: true, id: created?.id ?? null };
@@ -607,4 +705,96 @@ export const updateAdminEscalationStatus = createServerFn({ method: "POST" })
     }
 
     return { ok: true };
+  });
+
+/* ------------------------------------------------------------------ */
+/* Admin Analytics Summary & Audit Trail                               */
+/* ------------------------------------------------------------------ */
+
+export const getAdminAnalytics = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertStaffAccess } = await loadStaffHelpers();
+    await assertStaffAccess(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const weekAgoIso = new Date(Date.now() - 7 * 24 * 60 * 60 * 1000).toISOString();
+
+    const [pendingTechs, activeJobs, completedThisWeek, openAmcs] = await Promise.all([
+      supabaseAdmin
+        .from("technicians")
+        .select("id", { count: "exact", head: true })
+        .in("onboarding_status", ["submitted", "under_review", "verification_required"]),
+      supabaseAdmin
+        .from("repair_requests")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["open", "assigned", "in_progress"]),
+      supabaseAdmin
+        .from("request_assignments")
+        .select("id", { count: "exact", head: true })
+        .eq("status", "completed")
+        .gte("completed_at", weekAgoIso),
+      supabaseAdmin
+        .from("amc_requests")
+        .select("id", { count: "exact", head: true })
+        .in("status", ["open", "selected"]),
+    ]);
+
+    return {
+      pendingTechnicianApprovals: pendingTechs.count ?? 0,
+      activeJobs: activeJobs.count ?? 0,
+      completedRepairsThisWeek: completedThisWeek.count ?? 0,
+      openAmcRequests: openAmcs.count ?? 0,
+    };
+  });
+
+export const listAdminAuditLogs = createServerFn({ method: "GET" })
+  .middleware([requireSupabaseAuth])
+  .handler(async ({ context }) => {
+    const { assertAdminAccess, isMissingTableError } = await loadStaffHelpers();
+    await assertAdminAccess(context);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: logs, error } = await (supabaseAdmin as any)
+      .from("admin_audit_logs")
+      .select("id, actor_id, actor_role, action, target_type, target_id, target_label, metadata, created_at")
+      .order("created_at", { ascending: false })
+      .limit(100);
+
+    if (error) {
+      if (isMissingTableError(error)) {
+        return { migrationPending: true, items: [] };
+      }
+      throw new Error(`Failed to load audit logs: ${error.message}`);
+    }
+
+    const rows = (logs ?? []) as any[];
+    const actorIds = Array.from(new Set(rows.map((r) => r.actor_id).filter(Boolean) as string[]));
+
+    const [users, profilesRes] = await Promise.all([
+      actorIds.length ? listAllAuthUsers(supabaseAdmin) : Promise.resolve([]),
+      actorIds.length
+        ? supabaseAdmin.from("profiles").select("user_id, full_name").in("user_id", actorIds)
+        : Promise.resolve({ data: [] }),
+    ]);
+
+    const emailById = new Map(users.map((u) => [u.id, u.email ?? ""]));
+    const nameById = new Map(((profilesRes.data ?? []) as any[]).map((p) => [p.user_id, p.full_name ?? ""]));
+
+    return {
+      migrationPending: false,
+      items: rows.map((r) => ({
+        id: r.id as string,
+        actorId: (r.actor_id as string | null) ?? null,
+        actorRole: r.actor_role as "admin" | "sub_admin" | "system",
+        actorName: (r.actor_id ? nameById.get(r.actor_id) : "") || "",
+        actorEmail: (r.actor_id ? emailById.get(r.actor_id) : "") || "",
+        action: r.action as string,
+        targetType: r.target_type as string,
+        targetId: (r.target_id as string | null) ?? null,
+        targetLabel: (r.target_label as string | null) ?? null,
+        metadataJson: r.metadata ? JSON.stringify(r.metadata) : "{}",
+        createdAt: r.created_at as string,
+      })),
+    };
   });

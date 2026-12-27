@@ -1,9 +1,9 @@
-import { createFileRoute, Link } from "@tanstack/react-router";
+import { createFileRoute, Link, useNavigate } from "@tanstack/react-router";
 import { queryOptions, useQueryClient, useSuspenseQuery } from "@tanstack/react-query";
 import { useServerFn } from "@tanstack/react-start";
 import { useState } from "react";
 import { motion } from "framer-motion";
-import { Loader2, MapPin, Send } from "lucide-react";
+import { CheckCircle2, Loader2, MapPin, Send, Sparkles } from "lucide-react";
 import { toast } from "sonner";
 import { Button } from "@/components/ui/button";
 import { Card, CardContent, CardHeader, CardTitle } from "@/components/ui/card";
@@ -12,7 +12,12 @@ import { Textarea } from "@/components/ui/textarea";
 import { RequestChat } from "@/components/RequestChat";
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from "@/components/ui/select";
 import { INDIA_STATES, citiesForState } from "@/lib/india-locations";
-import { expressInterest, getAvailableRequests, postRequestMessage } from "@/lib/marketplace.functions";
+import {
+  acceptOpenJob,
+  expressInterest,
+  getAvailableRequests,
+  postRequestMessage,
+} from "@/lib/marketplace.functions";
 
 const ALL = "__all__";
 
@@ -35,16 +40,26 @@ export const Route = createFileRoute("/_authenticated/available-jobs")({
   component: AvailableJobsPage,
 });
 
+const AREA_REASON_LABEL: Record<string, string> = {
+  pincode: "Pincode match",
+  city: "Near you",
+  district: "District match",
+  pan_india: "Pan-India",
+};
+
 function AvailableJobsPage() {
+  const navigate = useNavigate();
   const [state, setState] = useState<string | null>(null);
   const [city, setCity] = useState<string | null>(null);
   const { data } = useSuspenseQuery(availableQueryOptions(state, city));
   const queryClient = useQueryClient();
   const doInterest = useServerFn(expressInterest);
+  const doAccept = useServerFn(acceptOpenJob);
   const sendMessage = useServerFn(postRequestMessage);
   const [openId, setOpenId] = useState<string | null>(null);
   const [message, setMessage] = useState("");
   const [submitting, setSubmitting] = useState(false);
+  const [acceptingId, setAcceptingId] = useState<string | null>(null);
 
   const handleSubmit = async (requestId: string) => {
     setSubmitting(true);
@@ -62,18 +77,34 @@ function AvailableJobsPage() {
     }
   };
 
+  const handleAccept = async (requestId: string) => {
+    setAcceptingId(requestId);
+    try {
+      await doAccept({ data: { requestId } });
+      toast.success("Job accepted and locked to your account");
+      await queryClient.invalidateQueries({ queryKey: ["available-requests"] });
+      await queryClient.invalidateQueries({ queryKey: ["technician-assignments"] });
+      navigate({ to: "/technician-requests" });
+    } catch (err: any) {
+      toast.error(err.message || "Could not accept job");
+      await queryClient.invalidateQueries({ queryKey: ["available-requests"] });
+    } finally {
+      setAcceptingId(null);
+    }
+  };
+
   return (
     <div className="px-4 py-8 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-4xl">
         <div className="mb-8">
           <h1 className="text-3xl font-bold tracking-tight">Nearby repair jobs</h1>
           <p className="mt-1 text-muted-foreground">
-            Open requests in your service categories. Send the customer your repair details to get picked.
+            Smart-matched open requests in your categories and service areas. Accept directly to lock a job or send an offer first.
           </p>
         </div>
 
         {data.isTechnician && data.isApproved && (
-          <div className="mb-6 flex flex-wrap items-end gap-3 rounded-xl border bg-card p-4">
+          <div className="glass-card mb-6 flex flex-wrap items-end gap-3 rounded-xl p-4">
             <div className="min-w-40 flex-1">
               <label className="mb-1 block text-xs font-medium text-muted-foreground">State</label>
               <Select
@@ -83,11 +114,15 @@ function AvailableJobsPage() {
                   setCity(null);
                 }}
               >
-                <SelectTrigger><SelectValue placeholder="All states" /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue placeholder="All states" />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All states</SelectItem>
                   {INDIA_STATES.map((s: string) => (
-                    <SelectItem key={s} value={s}>{s}</SelectItem>
+                    <SelectItem key={s} value={s}>
+                      {s}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
@@ -95,17 +130,27 @@ function AvailableJobsPage() {
             <div className="min-w-40 flex-1">
               <label className="mb-1 block text-xs font-medium text-muted-foreground">City</label>
               <Select value={city ?? ALL} onValueChange={(v) => setCity(v === ALL ? null : v)}>
-                <SelectTrigger><SelectValue placeholder="All cities" /></SelectTrigger>
+                <SelectTrigger>
+                  <SelectValue placeholder="All cities" />
+                </SelectTrigger>
                 <SelectContent>
                   <SelectItem value={ALL}>All cities</SelectItem>
                   {citiesForState(state).map((c: string) => (
-                    <SelectItem key={c} value={c}>{c}</SelectItem>
+                    <SelectItem key={c} value={c}>
+                      {c}
+                    </SelectItem>
                   ))}
                 </SelectContent>
               </Select>
             </div>
             {(state || city) && (
-              <Button variant="ghost" onClick={() => { setState(null); setCity(null); }}>
+              <Button
+                variant="ghost"
+                onClick={() => {
+                  setState(null);
+                  setCity(null);
+                }}
+              >
                 Clear
               </Button>
             )}
@@ -116,7 +161,11 @@ function AvailableJobsPage() {
           <EmptyState
             title="You're not registered as a technician"
             description="Register your repair business to start receiving jobs."
-            action={<Button asChild className="mt-6"><Link to="/register-technician">Register as a technician</Link></Button>}
+            action={
+              <Button asChild className="mt-6">
+                <Link to="/register-technician">Register as a technician</Link>
+              </Button>
+            }
           />
         ) : !data.isApproved ? (
           <EmptyState
@@ -131,20 +180,32 @@ function AvailableJobsPage() {
         ) : (
           <div className="space-y-4">
             {data.requests.map((req: any) => (
-              <Card key={req.id} className="card-interactive">
+              <Card key={req.id} className="glass-card card-interactive">
                 <CardHeader className="pb-2">
-                  <div className="flex items-start justify-between gap-4">
+                  <div className="flex flex-wrap items-start justify-between gap-4">
                     <div>
                       <CardTitle className="text-lg">
-                        {req.brand || "Device"} {req.model}
+                        {[req.brand, req.model].filter(Boolean).join(" ") ||
+                          req.customer_assets?.name ||
+                          "Device"}
                       </CardTitle>
                       <p className="text-sm text-muted-foreground">
                         {req.categories?.name} • {req.city} • {req.pincode}
                       </p>
                     </div>
                     <div className="flex flex-wrap justify-end gap-2">
-                      {req.isNearby && <Badge>Near you</Badge>}
-                      <Badge variant="outline">{req.priority}</Badge>
+                      {req.isNearby && (
+                        <Badge>{AREA_REASON_LABEL[req.areaReason] ?? "Near you"}</Badge>
+                      )}
+                      {(req.brandMatched || req.equipmentMatched) && (
+                        <Badge variant="secondary" className="gap-1">
+                          <Sparkles className="h-3 w-3" />
+                          {req.brandMatched ? "Brand match" : "Skill match"}
+                        </Badge>
+                      )}
+                      <Badge variant="outline" className="capitalize">
+                        {req.priority}
+                      </Badge>
                     </div>
                   </div>
                 </CardHeader>
@@ -155,9 +216,23 @@ function AvailableJobsPage() {
                   </p>
 
                   {req.alreadyInterested ? (
-                    <p className="mt-4 text-sm font-medium text-primary">
-                      Your offer was sent — you can continue the conversation below.
-                    </p>
+                    <div className="mt-4 flex flex-wrap items-center gap-3">
+                      <p className="text-sm font-medium text-primary">
+                        Your offer was sent — continue chatting below or accept directly.
+                      </p>
+                      <Button
+                        size="sm"
+                        disabled={acceptingId === req.id}
+                        onClick={() => handleAccept(req.id)}
+                      >
+                        {acceptingId === req.id ? (
+                          <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="mr-2 h-3.5 w-3.5" />
+                        )}
+                        Accept job
+                      </Button>
+                    </div>
                   ) : openId === req.id ? (
                     <div className="mt-4 space-y-3">
                       <Textarea
@@ -166,9 +241,17 @@ function AvailableJobsPage() {
                         value={message}
                         onChange={(e) => setMessage(e.target.value)}
                       />
-                      <div className="flex gap-2">
-                        <Button size="sm" disabled={submitting || message.trim().length < 5} onClick={() => handleSubmit(req.id)}>
-                          {submitting ? <Loader2 className="mr-2 h-3 w-3 animate-spin" /> : <Send className="mr-2 h-3 w-3" />}
+                      <div className="flex flex-wrap gap-2">
+                        <Button
+                          size="sm"
+                          disabled={submitting || message.trim().length < 5}
+                          onClick={() => handleSubmit(req.id)}
+                        >
+                          {submitting ? (
+                            <Loader2 className="mr-2 h-3 w-3 animate-spin" />
+                          ) : (
+                            <Send className="mr-2 h-3 w-3" />
+                          )}
                           Send offer
                         </Button>
                         <Button size="sm" variant="outline" onClick={() => setOpenId(null)}>
@@ -177,16 +260,30 @@ function AvailableJobsPage() {
                       </div>
                     </div>
                   ) : (
-                    <Button
-                      size="sm"
-                      className="mt-4"
-                      onClick={() => {
-                        setOpenId(req.id);
-                        setMessage("");
-                      }}
-                    >
-                      I'm interested
-                    </Button>
+                    <div className="mt-4 flex flex-wrap gap-2">
+                      <Button
+                        size="sm"
+                        disabled={acceptingId === req.id}
+                        onClick={() => handleAccept(req.id)}
+                      >
+                        {acceptingId === req.id ? (
+                          <Loader2 className="mr-2 h-3.5 w-3.5 animate-spin" />
+                        ) : (
+                          <CheckCircle2 className="mr-2 h-3.5 w-3.5" />
+                        )}
+                        Accept job
+                      </Button>
+                      <Button
+                        size="sm"
+                        variant="outline"
+                        onClick={() => {
+                          setOpenId(req.id);
+                          setMessage("");
+                        }}
+                      >
+                        Send offer
+                      </Button>
+                    </div>
                   )}
 
                   <div className="mt-4">
@@ -194,13 +291,11 @@ function AvailableJobsPage() {
                       requestId={req.id}
                       title="Offers & messages"
                       canSend={req.alreadyInterested}
-                      onSend={(body) =>
-                        sendMessage({ data: { requestId: req.id, body } })
-                      }
+                      onSend={(body) => sendMessage({ data: { requestId: req.id, body } })}
                     />
                     {!req.alreadyInterested && (
                       <p className="mt-2 text-xs text-muted-foreground">
-                        Send your offer first to join this conversation.
+                        Accept the job or send your offer first to join this conversation.
                       </p>
                     )}
                   </div>
@@ -214,12 +309,20 @@ function AvailableJobsPage() {
   );
 }
 
-function EmptyState({ title, description, action }: { title: string; description: string; action?: React.ReactNode }) {
+function EmptyState({
+  title,
+  description,
+  action,
+}: {
+  title: string;
+  description: string;
+  action?: React.ReactNode;
+}) {
   return (
     <motion.div
       initial={{ opacity: 0, y: 16 }}
       animate={{ opacity: 1, y: 0 }}
-      className="rounded-xl border bg-card p-12 text-center"
+      className="glass-card rounded-xl p-12 text-center"
     >
       <h2 className="text-lg font-semibold">{title}</h2>
       <p className="mt-2 text-sm text-muted-foreground">{description}</p>

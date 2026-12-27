@@ -5,11 +5,13 @@ import {
   canManagePrivilegedRoles,
   canViewAllRequests,
   canViewDashboardRating,
+  evaluateTechnicianAreaMatch,
   getAllowedAdminTabs,
   isStaffRole,
   matchesRequestLocation,
   normalizeSubAdminPermissions,
   resolveDashboardRoleLabel,
+  scoreTechnicianJobMatch,
 } from "./request-view-rules.ts";
 
 describe("request dashboard rules", () => {
@@ -38,7 +40,7 @@ describe("request dashboard rules", () => {
     );
     assert.deepEqual(
       getAllowedAdminTabs({ isAdmin: true, isSubAdmin: false, permissions: DEFAULT_SUB_ADMIN_PERMISSIONS }),
-      ["applications", "requests", "contacts", "catalog", "users", "roles", "inbox"],
+      ["applications", "requests", "contacts", "catalog", "users", "roles", "audit", "inbox"],
     );
     assert.deepEqual(
       getAllowedAdminTabs({ isAdmin: false, isSubAdmin: false, permissions: DEFAULT_SUB_ADMIN_PERMISSIONS }),
@@ -96,5 +98,56 @@ describe("request dashboard rules", () => {
   test("clearing location filters restores matching requests from all locations", () => {
     assert.equal(matchesRequestLocation({ state: "Delhi", city: "New Delhi" }, null, null), true);
     assert.equal(matchesRequestLocation({ state: "Haryana", city: "Gurugram" }, null, null), true);
+  });
+  test("smart area matching checks pincode, city, district, and pan-India service areas", () => {
+    assert.deepEqual(
+      evaluateTechnicianAreaMatch(
+        { city: "Lucknow", pincode: "226001" },
+        [{ city: "Noida", district: "Gautam Buddha Nagar", pincode: "201301" }],
+        { city: "Noida", pincode: "201305" },
+      ),
+      { matched: true, reason: "pincode" },
+    );
+    assert.deepEqual(
+      evaluateTechnicianAreaMatch(
+        { city: "Lucknow", pincode: "226001" },
+        [{ city: "Jaipur", district: "Jaipur" }],
+        { city: "jaipur", pincode: "302001" },
+      ),
+      { matched: true, reason: "city" },
+    );
+    assert.deepEqual(
+      evaluateTechnicianAreaMatch(
+        { city: "Pune", pincode: "411001" },
+        [{ city: "Delhi", district: "New Delhi", pan_india: true }],
+        { city: "Guwahati", pincode: "781001" },
+      ),
+      { matched: true, reason: "pan_india" },
+    );
+    assert.deepEqual(
+      evaluateTechnicianAreaMatch(
+        { city: "Pune", pincode: "411001" },
+        [],
+        { city: "Guwahati", pincode: "781001" },
+      ),
+      { matched: false, reason: null },
+    );
+  });
+  test("smart job match score boosts brand and equipment capability matches", () => {
+    const strong = scoreTechnicianJobMatch({
+      base: { city: "Noida", pincode: "201301" },
+      serviceAreas: [],
+      capabilities: [{ brand: "Daikin", equipment: "Split AC" }],
+      target: { city: "Noida", pincode: "201301", brand: "Daikin", equipment: "Split AC" },
+    });
+    const weak = scoreTechnicianJobMatch({
+      base: { city: "Mumbai", pincode: "400001" },
+      serviceAreas: [{ pan_india: true }],
+      capabilities: [],
+      target: { city: "Noida", pincode: "201301", brand: "Daikin", equipment: "Split AC" },
+    });
+    assert.equal(strong.brandMatched, true);
+    assert.equal(strong.equipmentMatched, true);
+    assert.ok(strong.score > weak.score);
   });
 });

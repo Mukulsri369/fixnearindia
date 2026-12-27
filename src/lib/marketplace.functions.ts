@@ -1,6 +1,7 @@
 import { createServerFn } from "@tanstack/react-start";
 import { z } from "zod";
 import { requireSupabaseAuth } from "@/integrations/supabase/auth-middleware";
+import { scoreTechnicianJobMatch } from "./request-view-rules";
 
 /* ------------------------------------------------------------------ */
 /* Technician context                                                  */
@@ -67,7 +68,12 @@ export const getAvailableRequests = createServerFn({ method: "GET" })
 
     const { data: technician } = await context.supabase
       .from("technicians")
-      .select("id, is_approved, city, state, pincode, technician_categories (category_id)")
+      .select(
+        `id, is_approved, city, district, state, pincode,
+         technician_categories (category_id),
+         technician_service_areas (city, district, state, pincode, pan_india),
+         technician_capabilities (category, equipment, brand)`,
+      )
       .eq("profile_id", profile.id)
       .maybeSingle();
     if (!technician) return empty;
@@ -81,7 +87,7 @@ export const getAvailableRequests = createServerFn({ method: "GET" })
       .from("repair_requests")
       .select(
         `id, brand, model, issue_description, priority, city, state, pincode, address,
-         preferred_visit_time, status, created_at, categories (name)`
+         preferred_visit_time, status, created_at, categories (name), customer_assets (name)`,
       )
       .eq("status", "open")
       .is("amc_contract_id", null)
@@ -102,8 +108,8 @@ export const getAvailableRequests = createServerFn({ method: "GET" })
         rows
           .filter((r) => !selectedState || r.state === selectedState)
           .map((r) => r.city)
-          .filter(Boolean) as string[]
-      )
+          .filter(Boolean) as string[],
+      ),
     ).sort();
 
     let filtered = rows;
@@ -121,16 +127,43 @@ export const getAvailableRequests = createServerFn({ method: "GET" })
       interestedIds = (mine ?? []).map((m) => m.repair_request_id);
     }
 
-    // Prefer requests near the technician's own base (same city or pincode area)
-    const prefix = (technician.pincode ?? "").slice(0, 3);
-    const scored = filtered.map((r) => ({
-      ...r,
-      alreadyInterested: interestedIds.includes(r.id),
-      isNearby:
-        (!!technician.city && r.city?.toLowerCase() === technician.city.toLowerCase()) ||
-        (!!prefix && (r.pincode ?? "").startsWith(prefix)),
-    }));
-    scored.sort((a, b) => Number(b.isNearby) - Number(a.isNearby));
+    const techAreas = Array.isArray((technician as any).technician_service_areas)
+      ? (technician as any).technician_service_areas
+      : [];
+    const techCaps = Array.isArray((technician as any).technician_capabilities)
+      ? (technician as any).technician_capabilities
+      : [];
+
+    const scored = filtered.map((r: any) => {
+      const assetObj = Array.isArray(r.customer_assets) ? r.customer_assets[0] : r.customer_assets;
+      const match = scoreTechnicianJobMatch({
+        base: {
+          city: technician.city,
+          district: (technician as any).district ?? null,
+          pincode: technician.pincode,
+          state: technician.state,
+        },
+        serviceAreas: techAreas,
+        capabilities: techCaps,
+        target: {
+          city: r.city,
+          state: r.state,
+          pincode: r.pincode,
+          brand: r.brand,
+          equipment: r.equipment_type ?? assetObj?.name ?? null,
+        },
+      });
+      return {
+        ...r,
+        alreadyInterested: interestedIds.includes(r.id),
+        isNearby: match.areaMatched,
+        areaReason: match.areaReason,
+        brandMatched: match.brandMatched,
+        equipmentMatched: match.equipmentMatched,
+        matchScore: match.score,
+      };
+    });
+    scored.sort((a, b) => b.matchScore - a.matchScore);
 
     return { isTechnician: true, isApproved: true, requests: scored, states, cities };
   });
@@ -180,6 +213,98 @@ export const expressInterest = createServerFn({ method: "POST" })
       body: data.message,
     });
     if (msgError) throw new Error(`Failed to post message: ${msgError.message}`);
+
+    return { ok: true };
+  });
+
+/**
+ * Direct job accept with atomic status lock so two technicians cannot double-claim
+ * the same open repair request.
+ */
+export const acceptOpenJob = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) => z.object({ requestId: z.string().uuid() }).parse(input))
+  .handler(async ({ data, context }) => {
+    const { data: profile } = await context.supabase
+      .from("profiles")
+      .select("id, full_name")
+      .eq("user_id", context.userId)
+      .maybeSingle();
+    if (!profile) throw new Error("You are not registered as a technician");
+
+    const { data: technician } = await context.supabase
+      .from("technicians")
+      .select("id, is_approved, display_name, technician_categories (category_id)")
+      .eq("profile_id", profile.id)
+      .maybeSingle();
+    if (!technician) throw new Error("You are not registered as a technician");
+    if (!technician.is_approved) throw new Error("Your technician account is awaiting admin approval");
+
+    const categoryIds = (technician.technician_categories ?? []).map((c: { category_id: string }) => c.category_id);
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    // Verify request exists and belongs to technician's categories before claiming
+    const { data: target, error: loadErr } = await supabaseAdmin
+      .from("repair_requests")
+      .select("id, customer_id, category_id, status, amc_contract_id")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (loadErr || !target) throw new Error("Repair request not found");
+    if (target.amc_contract_id) throw new Error("This repair is reserved under an AMC contract");
+    if (target.customer_id === context.userId) throw new Error("You cannot accept your own repair request");
+    if (target.category_id && !categoryIds.includes(target.category_id)) {
+      throw new Error("This repair category does not match your technician profile");
+    }
+
+    // Atomic conditional lock: only succeeds if status is still 'open'
+    const { data: claimed, error: claimErr } = await supabaseAdmin
+      .from("repair_requests")
+      .update({ status: "assigned" })
+      .eq("id", data.requestId)
+      .eq("status", "open")
+      .is("amc_contract_id", null)
+      .select("id, customer_id")
+      .maybeSingle();
+
+    if (claimErr) throw new Error(`Failed to claim job: ${claimErr.message}`);
+    if (!claimed) throw new Error("This job has already been claimed by another technician.");
+
+    const now = new Date().toISOString();
+    const { error: assignErr } = await supabaseAdmin.from("request_assignments").upsert(
+      {
+        repair_request_id: data.requestId,
+        technician_id: technician.id,
+        status: "accepted",
+        accepted_at: now,
+      },
+      { onConflict: "repair_request_id,technician_id" },
+    );
+    if (assignErr) {
+      // Roll back the lock cleanly if assignment upsert fails
+      await supabaseAdmin.from("repair_requests").update({ status: "open" }).eq("id", data.requestId).eq("status", "assigned");
+      throw new Error(`Failed to assign job: ${assignErr.message}`);
+    }
+
+    // Reject any other competing interested offers on the locked request
+    await supabaseAdmin
+      .from("request_assignments")
+      .update({ status: "rejected" })
+      .eq("repair_request_id", data.requestId)
+      .neq("technician_id", technician.id);
+
+    // Notify the customer
+    try {
+      const techLabel = (technician as any).display_name || (profile as any).full_name || "A verified technician";
+      await supabaseAdmin.from("notifications").insert({
+        user_id: claimed.customer_id,
+        type: "assignment_accepted",
+        title: "Technician accepted your repair",
+        body: `${techLabel} accepted your request and is assigned to this job.`,
+        data: { repair_request_id: data.requestId },
+      });
+    } catch (notifyErr) {
+      console.error("Failed to notify customer of accepted job", notifyErr);
+    }
 
     return { ok: true };
   });
@@ -315,28 +440,38 @@ export const selectTechnician = createServerFn({ method: "POST" })
     if (request.customer_id !== context.userId) throw new Error("You can only assign your own requests");
     if (request.status !== "open") throw new Error("This request already has an assigned technician");
 
-    const { data: accepted, error: acceptError } = await context.supabase
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+    // Atomically lock request from open -> assigned to prevent double-assignment races
+    const { data: locked, error: statusError } = await supabaseAdmin
+      .from("repair_requests")
+      .update({ status: "assigned" })
+      .eq("id", data.requestId)
+      .eq("status", "open")
+      .eq("customer_id", context.userId)
+      .select("id")
+      .maybeSingle();
+    if (statusError) throw new Error(`Failed to update request: ${statusError.message}`);
+    if (!locked) throw new Error("This request already has an assigned technician");
+
+    const { data: accepted, error: acceptError } = await supabaseAdmin
       .from("request_assignments")
       .update({ status: "accepted", accepted_at: new Date().toISOString() })
       .eq("id", data.assignmentId)
       .eq("repair_request_id", data.requestId)
       .select("technician_id")
       .maybeSingle();
-    if (acceptError) throw new Error(`Failed to assign technician: ${acceptError.message}`);
+    if (acceptError || !accepted) {
+      await supabaseAdmin.from("repair_requests").update({ status: "open" }).eq("id", data.requestId);
+      throw new Error(`Failed to assign technician: ${acceptError?.message ?? "offer not found"}`);
+    }
 
-    await context.supabase
+    await supabaseAdmin
       .from("request_assignments")
       .update({ status: "rejected" })
       .eq("repair_request_id", data.requestId)
       .neq("id", data.assignmentId);
 
-    const { error: statusError } = await context.supabase
-      .from("repair_requests")
-      .update({ status: "assigned" })
-      .eq("id", data.requestId);
-    if (statusError) throw new Error(`Failed to update request: ${statusError.message}`);
-
-    if (accepted?.technician_id) {
+    if (accepted.technician_id) {
       try {
         const { notifyTechnicianSelected } = await import("./notify.server");
         await notifyTechnicianSelected(accepted.technician_id, data.requestId);
@@ -379,11 +514,11 @@ export const completeJobWithInvoice = createServerFn({ method: "POST" })
     z
       .object({
         assignmentId: z.string().uuid(),
-        repairNotes: z.string().min(10).max(2000),
+        repairNotes: z.string().max(2000).optional(),
         partsReplaced: z.string().max(2000).optional(),
-        amount: z.number().min(0).max(1000000),
+        amount: z.number().min(0).max(1000000).optional(),
       })
-      .parse(input)
+      .parse(input),
   )
   .handler(async ({ data, context }) => {
     const { data: assignment, error: loadError } = await context.supabase
@@ -401,14 +536,18 @@ export const completeJobWithInvoice = createServerFn({ method: "POST" })
       .maybeSingle();
     if (!request) throw new Error("Repair request not found");
 
+    const notes = data.repairNotes?.trim() || "Repair completed.";
+    const amount = typeof data.amount === "number" && Number.isFinite(data.amount) ? data.amount : 0;
+    const completedAt = new Date().toISOString();
+
     const { error: updateError } = await context.supabase
       .from("request_assignments")
       .update({
         status: "completed",
-        completed_at: new Date().toISOString(),
-        repair_notes: data.repairNotes,
-        parts_replaced: data.partsReplaced ?? null,
-        amount: data.amount,
+        completed_at: completedAt,
+        repair_notes: notes,
+        parts_replaced: data.partsReplaced?.trim() || null,
+        amount,
       })
       .eq("id", data.assignmentId);
     if (updateError) throw new Error(`Failed to complete job: ${updateError.message}`);
@@ -419,19 +558,30 @@ export const completeJobWithInvoice = createServerFn({ method: "POST" })
         repair_request_id: assignment.repair_request_id,
         technician_id: assignment.technician_id,
         customer_id: request.customer_id,
-        amount: data.amount,
-        repair_notes: data.repairNotes,
-        parts_replaced: data.partsReplaced ?? null,
+        amount,
+        repair_notes: notes,
+        parts_replaced: data.partsReplaced?.trim() || null,
         status: "issued",
       },
-      { onConflict: "assignment_id" }
+      { onConflict: "assignment_id" },
     );
     if (invoiceError) throw new Error(`Failed to generate invoice: ${invoiceError.message}`);
 
-    await context.supabase
-      .from("repair_requests")
-      .update({ status: "awaiting_payment" })
+    const { error: extErr } = await (context.supabase.from("repair_requests") as any)
+      .update({
+        status: "completed",
+        completion_notes: notes,
+        final_cost: amount,
+        completed_at: completedAt,
+      })
       .eq("id", assignment.repair_request_id);
+
+    if (extErr && (extErr.code === "42703" || extErr.code === "PGRST204" || /column/i.test(String(extErr.message)))) {
+      await context.supabase
+        .from("repair_requests")
+        .update({ status: "completed" })
+        .eq("id", assignment.repair_request_id);
+    }
 
     return { ok: true };
   });
@@ -621,11 +771,11 @@ export const setTechnicianApproval = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { assertStaffPermission } = await loadStaffHelpers();
-    await assertStaffPermission(context, "can_manage_technicians");
+    const access = await assertStaffPermission(context, "can_manage_technicians");
 
     const { data: technician, error: technicianLoadError } = await context.supabase
       .from("technicians")
-      .select("id, profile_id")
+      .select("id, profile_id, display_name, contact_email")
       .eq("id", data.technicianId)
       .maybeSingle();
 
@@ -635,7 +785,7 @@ export const setTechnicianApproval = createServerFn({ method: "POST" })
 
     const { data: profile, error: profileError } = await context.supabase
       .from("profiles")
-      .select("user_id")
+      .select("user_id, full_name")
       .eq("id", technician.profile_id)
       .maybeSingle();
 
@@ -666,6 +816,35 @@ export const setTechnicianApproval = createServerFn({ method: "POST" })
 
       if (roleError) throw new Error(`Failed to update technician role: ${roleError.message}`);
     }
+
+    try {
+      let recipientEmail = (technician as any).contact_email?.trim() || "";
+      if (!recipientEmail) {
+        const authLookup = await supabaseAdmin.auth.admin.getUserById(profile.user_id).catch(() => null);
+        recipientEmail = authLookup?.data?.user?.email?.trim() || "";
+      }
+      if (recipientEmail) {
+        const { sendTechnicianStatusEmail } = await import("./email-templates.server");
+        await sendTechnicianStatusEmail({
+          to: recipientEmail,
+          technicianName: (technician as any).display_name || (profile as any).full_name || "Technician",
+          status: data.approve ? "active" : "rejected",
+        });
+      }
+    } catch (emailErr) {
+      console.error("[Email] Technician approval email failed:", emailErr);
+    }
+
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: access.isAdmin ? "admin" : "sub_admin",
+      action: data.approve ? "technician.approved" : "technician.unapproved",
+      targetType: "technician",
+      targetId: data.technicianId,
+      targetLabel: (technician as any).display_name || (profile as any).full_name || data.technicianId,
+      metadata: { approve: data.approve },
+    });
 
     return { ok: true };
   });

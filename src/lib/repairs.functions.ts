@@ -9,9 +9,12 @@ const createRepairRequestSchema = z.object({
   issueDescription: z.string().min(20).max(2000),
   brand: z.string().max(100).optional(),
   model: z.string().max(100).optional(),
+  segment: z.string().max(60).optional(),
+  equipmentType: z.string().max(120).optional(),
   categoryId: z.string().uuid(),
   pincode: z.string().min(6).max(10),
   city: z.string().min(2).max(100),
+  district: z.string().max(100).optional(),
   state: z.string().max(100).optional(),
   address: z.string().max(500).optional(),
   preferredVisitTime: z.string().optional(),
@@ -24,7 +27,7 @@ export const createRepairRequest = createServerFn({ method: "POST" })
   .handler(async ({ data, context }) => {
     const { data: asset, error: assetError } = await context.supabase
       .from("customer_assets")
-      .select("id, category_id, brand, model")
+      .select("id, name, category_id, brand, model, categories(name)")
       .eq("id", data.assetId)
       .eq("customer_id", context.userId)
       .single();
@@ -48,30 +51,83 @@ export const createRepairRequest = createServerFn({ method: "POST" })
       ? new Date(Date.now() + activeAmc.response_sla_hours * 60 * 60 * 1000).toISOString()
       : null;
 
-    const { data: request, error } = await supabaseAdmin
-      .from("repair_requests")
-      .insert({
-        customer_id: context.userId,
-        asset_id: asset.id,
-        brand: asset.brand,
-        model: asset.model,
-        category_id: asset.category_id,
-        pincode: data.pincode,
-        city: data.city,
-        state: data.state,
-        address: data.address,
-        issue_description: data.issueDescription,
-        preferred_visit_time: data.preferredVisitTime,
-        priority: data.priority,
-        status: activeAmc ? "assigned" : "open",
-        amc_contract_id: activeAmc?.id ?? null,
-        response_due_at: responseDueAt,
-      })
+    const categoryObj: any = Array.isArray((asset as any).categories)
+      ? (asset as any).categories[0]
+      : (asset as any).categories;
+    const categoryName = (categoryObj?.name as string | undefined) ?? null;
+
+    const baseInsert = {
+      customer_id: context.userId,
+      asset_id: asset.id,
+      brand: data.brand?.trim() || asset.brand,
+      model: data.model?.trim() || asset.model,
+      category_id: asset.category_id,
+      pincode: data.pincode,
+      city: data.city,
+      state: data.state,
+      address: data.address,
+      issue_description: data.issueDescription,
+      preferred_visit_time: data.preferredVisitTime || null,
+      priority: data.priority,
+      status: activeAmc ? "assigned" : "open",
+      amc_contract_id: activeAmc?.id ?? null,
+      response_due_at: responseDueAt,
+    };
+
+    const extendedInsert = {
+      ...baseInsert,
+      title: data.title,
+      district: data.district?.trim() || null,
+      segment: data.segment?.trim() || null,
+      equipment_type: data.equipmentType?.trim() || null,
+    };
+
+    let { data: request, error } = await (supabaseAdmin.from("repair_requests") as any)
+      .insert(extendedInsert)
       .select("id")
       .single();
 
+    // Graceful fallback if additive migration 20261226040000 hasn't been applied yet
+    if (error && (error.code === "42703" || error.code === "PGRST204" || /column/i.test(String(error.message)))) {
+      const retry = await supabaseAdmin.from("repair_requests").insert(baseInsert).select("id").single();
+      request = retry.data;
+      error = retry.error;
+    }
+
     if (error || !request) {
       throw new Error(`Failed to create repair request: ${error?.message ?? "unknown"}`);
+    }
+
+    const deviceLabel =
+      [baseInsert.brand, baseInsert.model].filter(Boolean).join(" ") ||
+      data.equipmentType?.trim() ||
+      (asset as any).name ||
+      categoryName ||
+      "Equipment";
+
+    // Send booking confirmation email to customer (best effort)
+    try {
+      const customerEmail = String((context.claims as any)?.email ?? "").trim();
+      const { data: customerProfile } = await context.supabase
+        .from("profiles")
+        .select("full_name")
+        .eq("user_id", context.userId)
+        .maybeSingle();
+      if (customerEmail) {
+        const { sendRepairBookingConfirmationEmail } = await import("./email-templates.server");
+        await sendRepairBookingConfirmationEmail({
+          to: customerEmail,
+          customerName: customerProfile?.full_name ?? "Customer",
+          deviceLabel,
+          city: data.city,
+          pincode: data.pincode,
+          preferredVisitTime: data.preferredVisitTime || null,
+          requestId: request.id,
+          amcAssigned: Boolean(activeAmc),
+        });
+      }
+    } catch (emailError) {
+      console.error("[Email] Customer booking confirmation failed:", emailError);
     }
 
     if (activeAmc) {
@@ -96,10 +152,16 @@ export const createRepairRequest = createServerFn({ method: "POST" })
       await notifyMatchingTechnicians({
         requestId: request.id,
         categoryId: asset.category_id,
+        categoryName,
         city: data.city,
+        district: data.district?.trim() || null,
+        state: data.state ?? null,
         pincode: data.pincode,
-        brand: asset.brand,
-        model: asset.model,
+        brand: baseInsert.brand,
+        model: baseInsert.model,
+        equipment: data.equipmentType?.trim() || (asset as any).name || null,
+        issueDescription: data.issueDescription,
+        priority: data.priority,
       });
     } catch (notifyError) {
       console.error("Failed to notify technicians", notifyError);

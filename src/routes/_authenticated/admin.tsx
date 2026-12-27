@@ -5,7 +5,11 @@ import { useState } from "react";
 import { motion } from "framer-motion";
 import { z } from "zod";
 import {
+  CheckCircle2,
+  ClipboardList,
+  Clock,
   FileText,
+  History,
   Inbox,
   Loader2,
   Mail,
@@ -15,6 +19,7 @@ import {
   UserMinus,
   UserPlus,
   Users,
+  Wrench,
 } from "lucide-react";
 import { toast } from "sonner";
 
@@ -35,7 +40,9 @@ import {
   setOnboardingStatus,
 } from "@/lib/onboarding.functions";
 import {
+  getAdminAnalytics,
   grantStaffRoleByEmail,
+  listAdminAuditLogs,
   listAdminEscalations,
   listAdmins,
   listContactMessages,
@@ -60,7 +67,7 @@ import { ONBOARDING_STATUS_LABELS, SEGMENTS } from "@/lib/technician-catalog";
 
 const searchSchema = z.object({
   tab: z
-    .enum(["applications", "requests", "contacts", "catalog", "users", "roles", "inbox"])
+    .enum(["applications", "requests", "contacts", "catalog", "users", "roles", "audit", "inbox"])
     .optional()
     .catch(undefined),
 });
@@ -206,14 +213,14 @@ function AdminPage() {
   return (
     <div className="px-4 py-7 sm:px-6 lg:px-8">
       <div className="mx-auto max-w-6xl">
-        <div className="surface-elevated mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl px-5 py-4 sm:px-6">
+        <div className="glass-card mb-6 flex flex-wrap items-center justify-between gap-4 rounded-xl px-5 py-4 sm:px-6">
           <div>
             <h1 className="text-2xl font-bold tracking-tight sm:text-3xl">
               {isAdmin ? "Admin Console" : "Staff Console"}
             </h1>
             <p className="mt-1 text-sm text-muted-foreground">
               {isAdmin
-                ? "Full system control: assign roles, configure Sub-Admin access limits, review escalations, and manage operations."
+                ? "Full system control: assign roles, configure Sub-Admin access limits, review escalations, and monitor operations."
                 : "Your active workspace shows only the modules enabled by your Admin. Need more access? Use Message Admin."}
             </p>
           </div>
@@ -221,6 +228,8 @@ function AdminPage() {
             {isAdmin ? "Admin" : "Sub-Admin"}
           </Badge>
         </div>
+
+        <AdminAnalyticsRow />
 
         <Tabs
           value={activeTab}
@@ -250,6 +259,9 @@ function AdminPage() {
             ) : null}
             {allowedTabs.includes("roles") ? (
               <TabsTrigger value="roles">Role Management</TabsTrigger>
+            ) : null}
+            {allowedTabs.includes("audit") ? (
+              <TabsTrigger value="audit">Audit Log</TabsTrigger>
             ) : null}
             {allowedTabs.includes("inbox") ? (
               <TabsTrigger value="inbox">{isAdmin ? "Admin Inbox" : "Message Admin"}</TabsTrigger>
@@ -282,6 +294,8 @@ function AdminPage() {
                     application={application}
                     onChanged={() => {
                       queryClient.invalidateQueries({ queryKey: ["admin-onboarding"] });
+                      queryClient.invalidateQueries({ queryKey: ["admin-analytics"] });
+                      queryClient.invalidateQueries({ queryKey: ["admin-audit-logs"] });
                       queryClient.invalidateQueries({ queryKey: ["role"] });
                     }}
                   />
@@ -321,6 +335,12 @@ function AdminPage() {
           {allowedTabs.includes("roles") ? (
             <TabsContent value="roles" className="mt-6">
               <StaffRolesSection isAdmin={isAdmin} />
+            </TabsContent>
+          ) : null}
+
+          {allowedTabs.includes("audit") ? (
+            <TabsContent value="audit" className="mt-6">
+              <AuditLogSection />
             </TabsContent>
           ) : null}
 
@@ -674,6 +694,7 @@ function UserDirectorySection({ isAdmin }: { isAdmin: boolean }) {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-sub-admin-permissions"] });
       queryClient.invalidateQueries({ queryKey: ["admin-onboarding"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-audit-logs"] });
     } catch (err: any) {
       toast.error(err.message || "Could not update role");
     } finally {
@@ -790,6 +811,7 @@ function StaffRolesSection({ isAdmin }: { isAdmin: boolean }) {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-directory-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-sub-admin-permissions"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-audit-logs"] });
     } catch (err: any) {
       toast.error(err.message || "Could not grant role");
     } finally {
@@ -805,6 +827,7 @@ function StaffRolesSection({ isAdmin }: { isAdmin: boolean }) {
       queryClient.invalidateQueries({ queryKey: ["admin-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-directory-users"] });
       queryClient.invalidateQueries({ queryKey: ["admin-sub-admin-permissions"] });
+      queryClient.invalidateQueries({ queryKey: ["admin-audit-logs"] });
     } catch (err: any) {
       toast.error(err.message || "Could not revoke role");
     } finally {
@@ -946,6 +969,7 @@ function SubAdminPermissionsCard() {
       await save({ data: { userId, ...next } });
       toast.success("Sub-Admin access updated");
       await queryClient.invalidateQueries({ queryKey: ["admin-sub-admin-permissions"] });
+      await queryClient.invalidateQueries({ queryKey: ["admin-audit-logs"] });
       await queryClient.invalidateQueries({ queryKey: ["role"] });
     } catch (err: any) {
       toast.error(err.message || "Could not update access limit");
@@ -1179,5 +1203,142 @@ function EscalationInboxSection({ isAdmin }: { isAdmin: boolean }) {
         </CardContent>
       </Card>
     </div>
+  );
+}
+
+function AdminAnalyticsRow() {
+  const load = useServerFn(getAdminAnalytics);
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-analytics"],
+    queryFn: () => load(),
+    retry: false,
+  });
+
+  const stats = [
+    {
+      label: "Pending Technician Approvals",
+      value: data?.pendingTechnicianApprovals ?? 0,
+      icon: Clock,
+    },
+    {
+      label: "Active Jobs",
+      value: data?.activeJobs ?? 0,
+      icon: Wrench,
+    },
+    {
+      label: "Completed Repairs This Week",
+      value: data?.completedRepairsThisWeek ?? 0,
+      icon: CheckCircle2,
+    },
+    {
+      label: "Open AMC Requests",
+      value: data?.openAmcRequests ?? 0,
+      icon: ClipboardList,
+    },
+  ];
+
+  return (
+    <div className="mb-6 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+      {stats.map((stat) => {
+        const Icon = stat.icon;
+        return (
+          <Card key={stat.label} className="glass-card">
+            <CardContent className="flex items-center justify-between gap-3 p-4">
+              <div className="min-w-0">
+                <p className="text-xs font-medium text-muted-foreground">{stat.label}</p>
+                <p className="mt-1 text-2xl font-bold tracking-tight tabular-nums">
+                  {isLoading ? "—" : stat.value}
+                </p>
+              </div>
+              <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-primary/10 text-primary">
+                <Icon className="h-5 w-5" />
+              </div>
+            </CardContent>
+          </Card>
+        );
+      })}
+    </div>
+  );
+}
+
+const AUDIT_ACTION_LABELS: Record<string, string> = {
+  "technician.active": "Approved & activated technician",
+  "technician.verified": "Verified technician",
+  "technician.rejected": "Rejected technician",
+  "technician.suspended": "Suspended technician",
+  "technician.verification_required": "Requested KYC changes",
+  "technician.under_review": "Marked application under review",
+  "technician.inactive": "Deactivated technician",
+  "technician.approved": "Approved technician",
+  "technician.unapproved": "Removed technician approval",
+  "role.granted.admin": "Granted Admin role",
+  "role.granted.sub_admin": "Granted Sub-Admin role",
+  "role.revoked.admin": "Revoked Admin role",
+  "role.revoked.sub_admin": "Revoked Sub-Admin role",
+  "permissions.updated": "Updated Sub-Admin permissions",
+  "amc.quoted": "Sent AMC quote proposal",
+};
+
+function AuditLogSection() {
+  const load = useServerFn(listAdminAuditLogs);
+  const { data, isLoading } = useQuery({
+    queryKey: ["admin-audit-logs"],
+    queryFn: () => load(),
+    retry: false,
+  });
+
+  const items = data?.items ?? [];
+
+  return (
+    <Card className="glass-card">
+      <CardHeader>
+        <CardTitle className="flex items-center gap-2 text-lg">
+          <History className="h-5 w-5" /> Audit Log
+        </CardTitle>
+        <p className="text-sm text-muted-foreground">
+          Tracks technician approvals, rejections, suspensions, role changes, and permission updates.
+        </p>
+      </CardHeader>
+      <CardContent className="space-y-4">
+        {data?.migrationPending ? (
+          <div className="rounded-lg border border-warning/40 bg-warning/10 p-3 text-sm text-foreground">
+            Run <code className="font-mono text-xs">supabase/migrations/20261226040000_audit_log_and_lifecycle.sql</code> in Supabase SQL Editor to enable the Audit Log.
+          </div>
+        ) : null}
+
+        {isLoading ? (
+          <Loader2 className="h-5 w-5 animate-spin text-muted-foreground" />
+        ) : items.length === 0 ? (
+          <p className="text-sm text-muted-foreground">No audit events recorded yet.</p>
+        ) : (
+          <div className="divide-y divide-border/70">
+            {items.map((item) => {
+              const label =
+                AUDIT_ACTION_LABELS[item.action] ??
+                item.action.replace(/^role\.set\./, "Changed role to ").replace(/\./g, " ");
+              return (
+                <div key={item.id} className="flex flex-wrap items-start justify-between gap-3 py-3 text-sm">
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <span className="font-medium">{label}</span>
+                      <Badge variant="outline" className="text-[11px] capitalize">
+                        {item.actorRole.replace("_", "-")}
+                      </Badge>
+                    </div>
+                    <p className="mt-0.5 text-xs text-muted-foreground">
+                      By {item.actorName || item.actorEmail || "Staff"}
+                      {item.targetLabel ? ` • Target: ${item.targetLabel}` : item.targetId ? ` • ID: ${item.targetId.slice(0, 8)}` : ""}
+                    </p>
+                  </div>
+                  <span className="shrink-0 text-xs text-muted-foreground tabular-nums">
+                    {new Date(item.createdAt).toLocaleString("en-IN")}
+                  </span>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </CardContent>
+    </Card>
   );
 }

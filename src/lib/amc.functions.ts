@@ -146,7 +146,37 @@ export const getAmcDetail = createServerFn({ method: "GET" })
       repairs = repairRows ?? [];
     }
     const technician = await technicianForUser(context);
-    return { request: { ...request, amc_offers: offers, amc_contracts: contracts } as any, contract: contract as any, repairs, isCustomer: request.customer_id === context.userId, technicianId: technician?.id ?? null };
+    const { getStaffAccess } = await import("./staff-permissions.server");
+    const access = await getStaffAccess(context);
+
+    // Fetch optional staff quote metadata safely (graceful if migration pending)
+    let staffQuote: { amount: number | null; notes: string | null; quotedAt: string | null } | null = null;
+    try {
+      const { data: q } = await (context.supabase.from("amc_requests") as any)
+        .select("staff_quote_amount, staff_quote_notes, staff_quoted_at")
+        .eq("id", data.requestId)
+        .maybeSingle();
+      if (q && (q.staff_quote_amount != null || q.staff_quote_notes)) {
+        staffQuote = {
+          amount: q.staff_quote_amount != null ? Number(q.staff_quote_amount) : null,
+          notes: q.staff_quote_notes ?? null,
+          quotedAt: q.staff_quoted_at ?? null,
+        };
+      }
+    } catch {
+      staffQuote = null;
+    }
+
+    return {
+      request: { ...request, amc_offers: offers, amc_contracts: contracts } as any,
+      contract: contract as any,
+      repairs,
+      isCustomer: request.customer_id === context.userId,
+      isStaff: access.isStaff,
+      isAdmin: access.isAdmin,
+      staffQuote,
+      technicianId: technician?.id ?? null,
+    };
   });
 
 export const getAmcMessages = createServerFn({ method: "GET" })
@@ -168,12 +198,19 @@ export const postAmcMessage = createServerFn({ method: "POST" })
     if (!request) throw new Error("AMC request not found");
     const isCustomer = request.customer_id === context.userId;
     const technician = isCustomer ? null : await technicianForUser(context);
-    if (!isCustomer && !technician) throw new Error("Only AMC participants can send messages");
+    const { getStaffAccess } = await import("./staff-permissions.server");
+    const access = !isCustomer && !technician ? await getStaffAccess(context) : null;
+    const staffRole = access?.isAdmin ? "admin" : access?.isSubAdmin ? "sub_admin" : null;
+
+    if (!isCustomer && !technician && !staffRole) {
+      throw new Error("Only AMC participants can send messages");
+    }
+
     const { error } = await context.supabase.from("amc_messages").insert({
       amc_request_id: data.requestId,
       technician_id: technician?.id ?? null,
       sender_id: context.userId,
-      sender_role: isCustomer ? "customer" : "technician",
+      sender_role: isCustomer ? "customer" : technician ? "technician" : (staffRole as any),
       body: data.body,
     });
     if (error) throw new Error(`Failed to send message: ${error.message}`);
@@ -289,5 +326,75 @@ export const cancelAmc = createServerFn({ method: "POST" })
     const { error } = await supabaseAdmin.from("amc_contracts").update({ status: "cancelled", cancelled_at: now, cancellation_reason: data.reason || null }).eq("id", contract.id).eq("status", "active");
     if (error) throw new Error(`Failed to cancel AMC: ${error.message}`);
     await supabaseAdmin.from("amc_requests").update({ status: "cancelled" }).eq("id", contract.amc_request_id);
+    return { ok: true };
+  });
+
+export const staffSendAmcProposal = createServerFn({ method: "POST" })
+  .middleware([requireSupabaseAuth])
+  .inputValidator((input) =>
+    z
+      .object({
+        requestId: z.string().uuid(),
+        amount: z.number().min(0).max(10000000),
+        notes: z.string().trim().min(10).max(2000),
+      })
+      .parse(input),
+  )
+  .handler(async ({ data, context }) => {
+    const { assertStaffPermission } = await import("./staff-permissions.server");
+    const access = await assertStaffPermission(context, "can_view_amcs");
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
+    const { data: req, error: loadErr } = await supabaseAdmin
+      .from("amc_requests")
+      .select("id, customer_id, status")
+      .eq("id", data.requestId)
+      .maybeSingle();
+    if (loadErr || !req) throw new Error("AMC request not found");
+
+    const now = new Date().toISOString();
+    const { error: quoteErr } = await (supabaseAdmin.from("amc_requests") as any)
+      .update({
+        staff_quote_amount: data.amount,
+        staff_quote_notes: data.notes,
+        staff_quoted_at: now,
+        staff_quoted_by: context.userId,
+      })
+      .eq("id", data.requestId);
+
+    if (quoteErr && !(quoteErr.code === "42703" || quoteErr.code === "PGRST204" || /column/i.test(String(quoteErr.message)))) {
+      throw new Error(`Failed to save AMC quote: ${quoteErr.message}`);
+    }
+
+    const senderRole = access.isAdmin ? "admin" : "sub_admin";
+    const { error: msgErr } = await supabaseAdmin.from("amc_messages").insert({
+      amc_request_id: data.requestId,
+      technician_id: null,
+      sender_id: context.userId,
+      sender_role: senderRole as any,
+      body: `Official AMC Quote: ₹${data.amount.toFixed(2)} — ${data.notes}`.slice(0, 1000),
+    });
+    if (msgErr && !/check constraint/i.test(String(msgErr.message))) {
+      throw new Error(`Failed to post quote message: ${msgErr.message}`);
+    }
+
+    await supabaseAdmin.from("notifications").insert({
+      user_id: req.customer_id,
+      type: "amc_quote",
+      title: "New AMC quote proposal",
+      body: `FixNear team sent an AMC quote of ₹${data.amount.toFixed(2)}.`,
+      data: { amc_request_id: data.requestId },
+    });
+
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: access.isAdmin ? "admin" : "sub_admin",
+      action: "amc.quoted",
+      targetType: "amc_request",
+      targetId: data.requestId,
+      metadata: { amount: data.amount },
+    });
+
     return { ok: true };
   });

@@ -68,6 +68,7 @@ export type AdminTabKey =
   | "catalog"
   | "users"
   | "roles"
+  | "audit"
   | "inbox";
 
 export function getAllowedAdminTabs(input: {
@@ -76,7 +77,7 @@ export function getAllowedAdminTabs(input: {
   permissions: SubAdminPermissions;
 }): AdminTabKey[] {
   if (input.isAdmin) {
-    return ["applications", "requests", "contacts", "catalog", "users", "roles", "inbox"];
+    return ["applications", "requests", "contacts", "catalog", "users", "roles", "audit", "inbox"];
   }
   if (!input.isSubAdmin) return [];
   const tabs: AdminTabKey[] = [];
@@ -153,4 +154,115 @@ export function matchesRequestLocation(
     (!selectedState || request.state === selectedState) &&
     (!selectedCity || (request.city ?? "").toLowerCase() === selectedCity.toLowerCase())
   );
+}
+
+export interface TechnicianAreaCandidate {
+  city?: string | null;
+  district?: string | null;
+  pincode?: string | null;
+  state?: string | null;
+  pan_india?: boolean | null;
+}
+
+export interface TechnicianCapabilityCandidate {
+  category?: string | null;
+  equipment?: string | null;
+  brand?: string | null;
+}
+
+export interface JobLocationTarget {
+  city?: string | null;
+  district?: string | null;
+  pincode?: string | null;
+  state?: string | null;
+  brand?: string | null;
+  equipment?: string | null;
+}
+
+export function evaluateTechnicianAreaMatch(
+  base: { city?: string | null; district?: string | null; pincode?: string | null; state?: string | null },
+  serviceAreas: readonly TechnicianAreaCandidate[],
+  target: JobLocationTarget,
+): { matched: boolean; reason: "pincode" | "city" | "district" | "pan_india" | null } {
+  const targetPin = (target.pincode ?? "").trim();
+  const targetPinPrefix = targetPin.length >= 3 ? targetPin.slice(0, 3) : "";
+  const targetCity = (target.city ?? "").trim().toLowerCase();
+  const targetDistrict = (target.district ?? "").trim().toLowerCase();
+
+  const candidates: TechnicianAreaCandidate[] = [
+    { city: base.city, district: base.district, pincode: base.pincode, state: base.state, pan_india: false },
+    ...serviceAreas,
+  ];
+
+  // Priority order: pincode -> city -> district -> pan-India
+  for (const area of candidates) {
+    const pin = (area.pincode ?? "").trim();
+    if (targetPin && pin && (pin === targetPin || (targetPinPrefix && pin.startsWith(targetPinPrefix)))) {
+      return { matched: true, reason: "pincode" };
+    }
+  }
+  for (const area of candidates) {
+    const city = (area.city ?? "").trim().toLowerCase();
+    if (targetCity && city && city === targetCity) {
+      return { matched: true, reason: "city" };
+    }
+  }
+  for (const area of candidates) {
+    const district = (area.district ?? "").trim().toLowerCase();
+    if (targetDistrict && district && district === targetDistrict) {
+      return { matched: true, reason: "district" };
+    }
+    if (targetCity && district && district === targetCity) {
+      return { matched: true, reason: "district" };
+    }
+  }
+  for (const area of candidates) {
+    if (area.pan_india) {
+      return { matched: true, reason: "pan_india" };
+    }
+  }
+  return { matched: false, reason: null };
+}
+
+export function scoreTechnicianJobMatch(input: {
+  base: { city?: string | null; district?: string | null; pincode?: string | null; state?: string | null };
+  serviceAreas: readonly TechnicianAreaCandidate[];
+  capabilities: readonly TechnicianCapabilityCandidate[];
+  target: JobLocationTarget;
+}): {
+  areaMatched: boolean;
+  areaReason: "pincode" | "city" | "district" | "pan_india" | null;
+  brandMatched: boolean;
+  equipmentMatched: boolean;
+  score: number;
+} {
+  const area = evaluateTechnicianAreaMatch(input.base, input.serviceAreas, input.target);
+  const targetBrand = (input.target.brand ?? "").trim().toLowerCase();
+  const targetEquipment = (input.target.equipment ?? "").trim().toLowerCase();
+
+  const brandMatched =
+    !!targetBrand &&
+    input.capabilities.some((cap) => (cap.brand ?? "").trim().toLowerCase() === targetBrand);
+  const equipmentMatched =
+    !!targetEquipment &&
+    input.capabilities.some((cap) => {
+      const eq = (cap.equipment ?? "").trim().toLowerCase();
+      return !!eq && (eq === targetEquipment || targetEquipment.includes(eq) || eq.includes(targetEquipment));
+    });
+
+  let score = 0;
+  if (area.reason === "pincode") score += 40;
+  else if (area.reason === "city") score += 35;
+  else if (area.reason === "district") score += 25;
+  else if (area.reason === "pan_india") score += 10;
+  if (brandMatched) score += 20;
+  if (equipmentMatched) score += 20;
+
+  return {
+    areaMatched: area.matched,
+    areaReason: area.reason,
+    brandMatched,
+    equipmentMatched,
+    score,
+  };
 }

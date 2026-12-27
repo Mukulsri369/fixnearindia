@@ -615,18 +615,18 @@ export const setOnboardingStatus = createServerFn({ method: "POST" })
   )
   .handler(async ({ data, context }) => {
     const { assertStaffPermission } = await loadStaffHelpers();
-    await assertStaffPermission(context, "can_manage_technicians");
+    const access = await assertStaffPermission(context, "can_manage_technicians");
 
     const { data: technician, error: loadError } = await context.supabase
       .from("technicians")
-      .select("id, profile_id")
+      .select("id, profile_id, display_name, contact_email, onboarding_status")
       .eq("id", data.technicianId)
       .maybeSingle();
     if (loadError || !technician) throw new Error("Technician not found");
 
     const { data: profile } = await context.supabase
       .from("profiles")
-      .select("user_id")
+      .select("user_id, full_name")
       .eq("id", technician.profile_id)
       .maybeSingle();
 
@@ -643,10 +643,11 @@ export const setOnboardingStatus = createServerFn({ method: "POST" })
       .eq("id", data.technicianId);
     if (error) throw new Error(`Failed to update application: ${error.message}`);
 
+    const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
+
     if (profile) {
       // Use service role strictly for the 'technician' role sync after staff check passes.
       // sub_admin never gains direct write access to public.user_roles (admin/sub_admin stay admin-only).
-      const { supabaseAdmin } = await import("@/integrations/supabase/client.server");
       if (approved) {
         await supabaseAdmin
           .from("user_roles")
@@ -675,7 +676,43 @@ export const setOnboardingStatus = createServerFn({ method: "POST" })
         body: data.notes ?? null,
         data: { technicianId: data.technicianId, status: data.status } as any,
       } as any);
+
+      // Outbound Resend email alert (safe no-op if RESEND_API_KEY unset)
+      try {
+        let recipientEmail = (technician as any).contact_email?.trim() || "";
+        if (!recipientEmail) {
+          const authLookup = await supabaseAdmin.auth.admin.getUserById(profile.user_id).catch(() => null);
+          recipientEmail = authLookup?.data?.user?.email?.trim() || "";
+        }
+        if (recipientEmail) {
+          const { sendTechnicianStatusEmail } = await import("./email-templates.server");
+          await sendTechnicianStatusEmail({
+            to: recipientEmail,
+            technicianName: (technician as any).display_name || (profile as any).full_name || "Technician",
+            status: data.status,
+            notes: data.notes ?? null,
+          });
+        }
+      } catch (emailErr) {
+        console.error("[Email] Failed to send technician status email:", emailErr);
+      }
     }
+
+    const { recordAuditLog } = await import("./audit.server");
+    await recordAuditLog({
+      actorId: context.userId,
+      actorRole: access.isAdmin ? "admin" : "sub_admin",
+      action: `technician.${data.status}`,
+      targetType: "technician",
+      targetId: data.technicianId,
+      targetLabel: (technician as any).display_name || (profile as any)?.full_name || (technician as any).contact_email || data.technicianId,
+      metadata: {
+        previousStatus: (technician as any).onboarding_status ?? null,
+        newStatus: data.status,
+        approved,
+        notes: data.notes ?? null,
+      },
+    });
 
     return { ok: true };
   });
